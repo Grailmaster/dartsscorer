@@ -1,0 +1,126 @@
+import { useMemo, useState } from 'react'
+import { commit, get, useStore } from '../data/store'
+import * as A from '../data/actions'
+import type { Player, Setup } from '../domain/types'
+import { norm, uid } from '../domain/util'
+import { readXlsx, writeXlsx, XLSX_MIME, type Sheet } from '../data/xlsx'
+import { guess, guessCols, plan, TARGETS, TEMPLATE, type Mapping, type RankBy, type Target } from '../data/importList'
+import { Avatar, Choice, Dialog, Empty, Field, Icon, Page, Tabs, confirm, date, download, go, num, pct, run, signed, toast } from './common'
+import { useDerived } from './derived'
+import { facts } from './picker'
+import { MatchRow } from './play'
+import { avg3, doublesHit, empty, first9, rate2019, streak, trebleRate } from '../domain/stats'
+import { LineChart } from './chart'
+
+export function Players() {
+  const players = useStore(s => s.players), d = useDerived()
+  const [tab, setTab] = useState<'active' | 'inactive' | 'all'>('active'), [q, setQ] = useState(''), [sort, setSort] = useState<'elo' | 'top' | 'name' | 'brand' | 'new'>('elo'), [grid, setGrid] = useState(false)
+  const list = useMemo(() => {
+    const v = (p: Player) => sort === 'elo' ? -(d.elo.rating.get(p.id) ?? 0) : sort === 'top' ? -(d.tops.get(p.id)?.all.value ?? -1) : sort === 'new' ? -(p.year ?? 0) : 0
+    return players.filter(p => (tab === 'all' || p.active === (tab === 'active')) && (!q || norm([p.name, p.brand, p.model, p.shaft, p.flight, p.notes].join(' ')).includes(norm(q)))).sort((a, b) => v(a) - v(b) || (sort === 'brand' ? (a.brand ?? '~').localeCompare(b.brand ?? '~') : 0) || a.name.localeCompare(b.name))
+  }, [players, tab, q, sort, d])
+  const paid = list.reduce((n, p) => n + (p.price ?? 0), 0), brands = new Set(list.map(p => p.brand).filter(Boolean)).size
+  return <Page title="Collection" actions={<><button onClick={() => go('import')}>Import</button><button className="primary icon" aria-label="Add player" onClick={() => go('player/new')}><Icon n="plus" /></button></>}>
+    {players.length ? <>
+      <Tabs label="Status" value={tab} options={[['active', `Active ${players.filter(p => p.active).length}`], ['inactive', `Inactive ${players.filter(p => !p.active).length}`], ['all', `All ${players.length}`]]} onChange={setTab} />
+      <div className="tools"><label className="search"><Icon n="search" /><input type="search" placeholder="Search sets" value={q} onChange={e => setQ(e.target.value)} aria-label="Search sets" /></label>
+        <select aria-label="Sort by" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="elo">Elo</option><option value="top">TOP</option><option value="name">Name</option><option value="brand">Brand</option><option value="new">Newest year</option></select>
+        <button aria-pressed={grid} onClick={() => setGrid(!grid)}>{grid ? 'List' : 'Photos'}</button></div>
+      <p className="muted">{list.length} sets · {brands} brands{paid ? ` · €${Math.round(paid).toLocaleString('en-GB')} paid` : ''}</p>
+      {grid ? <div className="gallery">{list.map(p => <button key={p.id} onClick={() => go('player/' + p.id)}><Avatar p={p} size={104} /><b>{p.name}</b><small>{p.brand}</small></button>)}</div>
+        : <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (p.active ? '' : ' off')} onClick={() => go('player/' + p.id)}><Avatar p={p} /><span className="grow"><b>{p.name}{p.favourite && ' ★'}</b><small>{facts(p)}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>TOP {num(d.tops.get(p.id)?.all.value, 1)}</small></span></button></li>)}</ul>}
+      {!list.length && <Empty>No set matches.</Empty>}
+    </> : <Empty action={<button className="primary" onClick={() => go('import')}>Import Excel</button>}>Your collection is empty. Import your list or add a set by hand.</Empty>}
+  </Page>
+}
+
+const FACTS: [keyof Player, string][] = [['brand', 'Brand'], ['model', 'Model'], ['weightG', 'Weight (g)'], ['tungsten', 'Tungsten (%)'], ['lengthMm', 'Length (mm)'], ['diameterMm', 'Diameter (mm)'], ['shaft', 'Shaft'], ['flight', 'Flight'], ['point', 'Point'], ['year', 'Year'], ['price', 'Price (€)'], ['acquiredOn', 'Acquired on'], ['retiredOn', 'Retired on']]
+export function PlayerDetail({ id }: { id: string }) {
+  const p = useStore(s => s.players.find(p => p.id === id)), d = useDerived()
+  if (!p) return <Page title="Dart set" up="players"><Empty>Set not found.</Empty></Page>
+  const a = d.stats.get(id) ?? empty(), t = d.tops.get(id), ms = d.order.filter(m => m.sides.some(s => s.playerId === id)), hist = d.elo.history.get(id) ?? []
+  const rank = [...d.elo.rating].filter(([x]) => d.byId.get(x)?.active).sort((x, y) => y[1] - x[1]).findIndex(([x]) => x === id) + 1
+  const retire = async () => {
+    const c = A.activeCompsOf(id)
+    if (await confirm({ title: `Retire ${p.name}?`, body: <>{c.length ? <p>It is withdrawn from {c.map(x => x.name).join(', ')}. In tables its results no longer count, and in cups the opponent goes through.</p> : <p>It no longer appears when you choose players.</p>}<p>History, Elo and records stay.</p></>, yes: 'Retire player', danger: true })) await run(() => A.retire(id))
+  }
+  return <Page title={p.name} up="players" actions={<button onClick={() => go(`player/${id}/edit`)}>Edit</button>}>
+    <div className="profile"><Avatar p={p} size={96} /><div><p>{facts(p) || 'No details yet'}</p><p className="muted">{p.active ? rank ? `Elo rank ${rank} of active sets` : '' : `Retired${p.retiredOn ? ' ' + date(Date.parse(p.retiredOn)) : ''}`}</p></div></div>
+    <div className="tiles"><div><small>Elo</small><b>{Math.round(d.elo.rating.get(id)!)}</b><small>{hist.length ? `${signed(hist.at(-1)!.after - p.startElo)} since start` : p.eloSource === 'estimated' ? 'Estimated' : 'Start value'}</small></div>
+      <div><small>TOP</small><b>{num(t?.all.value, 1)}</b><small>{!t || t.all.status === 'collecting' ? `Collecting data · ${t?.all.n ?? 0}/10 legs` : t.all.status === 'provisional' ? `Provisional · ${t.all.n} legs` : `${t.all.n} legs`}</small></div>
+      <div><small>Won</small><b>{pct(a.played ? a.won / a.played : null, 0)}</b><small>{a.won}–{a.lost}{a.drawn ? `–${a.drawn}` : ''} · streak {streak(a.form).current}</small></div></div>
+    {hist.length > 1 && <LineChart title="Elo" series={[{ name: p.name, points: [{ t: p.createdAt, v: p.startElo, note: 'Start' }, ...hist.map(h => ({ t: h.t, v: h.after, note: `v ${d.byId.get(h.opponent)?.name} ${signed(h.delta, 1)}` }))] }]} digits={0} />}
+    {a.played > 0 && <><section><h2>Performance</h2><dl className="facts">{([['3-dart average', num(avg3(a))], ['First 9', num(first9(a))], ['Doubles hit', pct(doublesHit(a))], ['Treble rate', pct(trebleRate(a))], ['20/19 rate', pct(rate2019(a))], ['180s', a.over[6]], ['High finish', a.highOut || '—'], ['Best leg', a.fewest ? `${a.fewest} darts` : '—']] as const).map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl><button className="link" onClick={() => go('stats/overview/' + id)}>All statistics<Icon n="arrow" /></button></section>
+      <section><h2>Matches</h2><ul className="list">{ms.slice(-5).reverse().map(m => <li key={m.id}><MatchRow m={m} /></li>)}</ul></section></>}
+    {p.legacy && <section><h2>Before this app</h2><dl className="facts">{([['First 9', num(p.legacy.first9)], ['Average', num(p.legacy.average)], ['Treble rate', p.legacy.treble === undefined ? '—' : num(p.legacy.treble, 1) + '%'], ['20/19 rate', p.legacy.hit2019 === undefined ? '—' : num(p.legacy.hit2019, 1) + '%'], ['Darts thrown', p.legacy.darts?.toLocaleString('en-GB') ?? '—'], ['180s', p.legacy.n180 ?? '—'], ['Own rating', num(p.legacy.score)]] as const).filter(([, v]) => v !== '—').map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl></section>}
+    <section><h2>Set-up</h2><dl className="facts">{FACTS.filter(([k]) => p[k] !== undefined && p[k] !== '').map(([k, l]) => <div key={k}><dt>{l}</dt><dd>{String(p[k])}</dd></div>)}</dl>{p.notes && <p>{p.notes}</p>}
+      {p.setups.length > 1 && <ul className="plain">{[...p.setups].reverse().map(s => <li key={s.version}><b>Version {s.version}</b> from {date(Date.parse(s.validFrom))}: {[s.weightG && `${s.weightG} g`, s.shaft, s.flight, s.point].filter(Boolean).join(' · ') || 'no details'}</li>)}</ul>}</section>
+    <div className="actions quiet"><button onClick={() => run(() => A.savePlayer({ ...p, favourite: !p.favourite }))}>{p.favourite ? 'Remove favourite' : 'Mark as favourite'}</button>{p.active ? <button className="danger ghost" onClick={retire}>Retire player</button> : <button onClick={() => run(() => A.reactivate(id))}>Reactivate</button>}</div>
+  </Page>
+}
+
+async function shrink(file: File): Promise<string> {
+  const img = await createImageBitmap(file), k = Math.min(1, 900 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  return c.toDataURL('image/jpeg', 0.84)
+}
+const SETUP: (keyof Setup & keyof Player)[] = ['model', 'weightG', 'shaft', 'flight', 'point']
+export function PlayerForm({ id }: { id?: string }) {
+  const old = useStore(s => s.players.find(p => p.id === id)), d = useDerived()
+  const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(old ?? { name: '', startElo: 1500 }).filter(([, v]) => typeof v !== 'object' && v !== undefined).map(([k, v]) => [k, k === 'startElo' ? String(Math.round(Number(v))) : String(v)])))
+  const [photo, setPhoto] = useState<string | null>(null), [asNew, setAsNew] = useState(true)
+  const brands = useStore(s => s.players).reduce((s, p) => (p.brand ? s.add(p.brand) : s), new Set(['Target', 'Harrows', 'Caliburn', 'Winmau', 'Unicorn', 'Red Dragon', 'Mission', 'BULL’S', 'Shot', 'Loxley', 'One80', 'Designa']))
+  const played = !!old && d.order.some(m => m.sides.some(s => s.playerId === id)), rated = !!d.elo.history.get(id ?? '')?.length
+  const text = (k: string, l: string, type = 'text', more = {}) => <Field label={l}><input type={type} inputMode={type === 'number' ? 'decimal' : undefined} step="any" value={f[k] ?? ''} onChange={e => setF({ ...f, [k]: e.target.value })} {...more} /></Field>
+  const n = (k: string) => f[k]?.trim() ? Number(f[k]) : undefined, s = (k: string) => f[k]?.trim() || undefined
+  const changed = !!old && SETUP.some(k => String(old[k] ?? '') !== (f[k] ?? '').trim())
+  const save = async () => {
+    const name = f.name?.trim() ?? ''
+    if (!name || name.length > 60) return toast('Enter a name with 1 to 60 characters.')
+    if (get().players.some(p => p.id !== id && norm(p.name) === norm(name))) return toast('This name is taken. Add the weight or model to tell the sets apart.')
+    const elo = Number(f.startElo); if (!(elo > 0)) return toast('Start Elo must be a positive number.')
+    const now = Date.now(), today = new Date().toISOString().slice(0, 10), photoId = photo ? uid() : old?.photoId
+    const fields = { brand: s('brand'), model: s('model'), weightG: n('weightG'), tungsten: n('tungsten'), lengthMm: n('lengthMm'), diameterMm: n('diameterMm'), year: n('year'), price: n('price'), flag: s('flag')?.toUpperCase(), shaft: s('shaft'), flight: s('flight'), point: s('point'), notes: s('notes'), alias: s('alias'), acquiredOn: s('acquiredOn') }
+    const setup = (version: number, validFrom: string): Setup => ({ version, validFrom, model: fields.model, weightG: fields.weightG, shaft: fields.shaft, flight: fields.flight, point: fields.point })
+    const last = old?.setups.at(-1), setups = !old || !last ? [setup(1, today)] : changed ? (played && asNew ? [...old.setups, setup(last.version + 1, today)] : [...old.setups.slice(0, -1), setup(last.version, last.validFrom)]) : old.setups
+    const base: Player = old ?? { id: uid(), name, active: true, startElo: elo, eloSource: 'entered', setups, createdAt: now }
+    const p: Player = JSON.parse(JSON.stringify({ ...base, ...fields, name, setups, photoId, ...(rated ? {} : { startElo: old && Math.round(old.startElo) === elo ? old.startElo : elo, eloSource: old ? (Math.round(old.startElo) === elo ? old.eloSource : 'entered') : elo === 1500 ? 'estimated' : 'entered' }) }))
+    if (await run(() => commit(() => ({ players: [p], ...(photo ? { assets: [{ id: photoId!, mime: 'image/jpeg', data: photo }], removeAssets: old?.photoId ? [old.photoId] : [] } : {}) })))) go('player/' + p.id, true)
+  }
+  return <Page title={old ? 'Edit dart set' : 'Add player'} up={old ? 'player/' + id : 'players'}>
+    <div className="form">
+      <div className="profile">{photo ? <img className="photo" src={photo} alt="New" /> : <Avatar p={old} size={96} />}<label className="button">{old?.photoId || photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" hidden onChange={async e => { const x = e.target.files?.[0]; if (x) try { setPhoto(await shrink(x)) } catch { toast('This picture could not be read.') } }} /></label></div>
+      {text('name', 'Name', 'text', { maxLength: 60, autoFocus: !old })}
+      <div className="row2">{text('brand', 'Brand', 'text', { list: 'brands' })}{text('model', 'Model')}</div><datalist id="brands">{[...brands].map(b => <option key={b} value={b} />)}</datalist>
+      <div className="row2">{text('weightG', 'Weight (g)', 'number')}{text('tungsten', 'Tungsten (%)', 'number')}</div>
+      <div className="row2">{text('shaft', 'Shaft')}{text('flight', 'Flight')}</div>
+      <div className="row2">{text('point', 'Point')}{text('startElo', rated ? 'Start Elo (fixed)' : 'Start Elo', 'number', { disabled: rated })}</div>
+      {played && changed && <Choice label="Equipment has changed" value={asNew ? 'new' : 'fix'} options={[['new', 'New set-up from today'], ['fix', 'Correct a mistake']]} onChange={v => setAsNew(v === 'new')} />}
+      <details><summary>More details</summary><div className="form"><div className="row2">{text('lengthMm', 'Length (mm)', 'number')}{text('diameterMm', 'Diameter (mm)', 'number')}</div><div className="row2">{text('year', 'Year', 'number')}{text('price', 'Price (€)', 'number')}</div><div className="row2">{text('acquiredOn', 'Acquired on', 'date')}{text('flag', 'Flag (country code)', 'text', { maxLength: 2 })}</div>{text('alias', 'Name for the caller')}<Field label="Notes"><textarea rows={3} value={f.notes ?? ''} onChange={e => setF({ ...f, notes: e.target.value })} /></Field></div></details>
+    </div>
+    <div className="dock"><button className="primary grow" onClick={save}>Save</button></div>
+  </Page>
+}
+
+export function ImportPlayers() {
+  const existing = useStore(s => s.players), [sheets, setSheets] = useState<Sheet[] | null>(null), [map, setMap] = useState<Mapping | null>(null), [rank, setRank] = useState<RankBy>('first9'), [only, setOnly] = useState<'all' | 'active'>('all'), [adjust, setAdjust] = useState(false), [busy, setBusy] = useState(false)
+  const choose = (s: Sheet[], m: Mapping) => { setMap(m); setSheets(s); setRank((['seedRank', 'score', 'first9', 'average'] as const).find(k => m.cols[k] !== undefined) ?? 'none') }
+  const load = async (f?: File) => { if (!f) return; await run(async () => { const s = readXlsx(new Uint8Array(await f.arrayBuffer())); const m = guess(s); if (m.cols.name === undefined) setAdjust(true); choose(s, m) }) }
+  const now = useMemo(() => Date.now(), []), sheet = sheets && map ? sheets[map.sheet] : null
+  const rows = useMemo(() => sheet && map && map.cols.name !== undefined ? plan(sheet, map, rank, existing, now) : [], [sheet, map, rank, existing, now])
+  const use = rows.filter(r => r.player && (only === 'all' || r.player.active || r.status === 'update')), bad = rows.filter(r => r.status === 'error'), fresh = use.filter(r => r.status === 'new')
+  const save = async () => { setBusy(true); const ok = await run(() => commit(() => ({ players: use.map(r => r.player!) }))); setBusy(false); if (ok) { toast(`${fresh.length} sets added, ${use.length - fresh.length} updated.`); go('players', true) } }
+  return <Page title="Import players" up="players">
+    {!sheets || !map ? <Empty action={<div className="actions"><label className="button primary">Choose Excel file<input type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e => load(e.target.files?.[0])} /></label><button onClick={() => download(writeXlsx([TEMPLATE]), 'dartsscorer-players.xlsx', XLSX_MIME)}>Download template</button></div>}>Choose a workbook with one dart set per row. Only the name is required.</Empty> : <>
+      <div className="tiles"><div><small>New</small><b>{fresh.length}</b><small>{fresh.filter(r => r.player!.active).length} active</small></div><div><small>Update</small><b>{use.length - fresh.length}</b><small>Elo and status stay</small></div><div><small>Problems</small><b className={bad.length ? 'bad' : ''}>{bad.length}</b><small>Skipped</small></div></div>
+      <div className="form"><Field label="Sheet"><select value={map.sheet} onChange={e => { const i = Number(e.target.value), g = guess([sheets[i]]); choose(sheets, { ...g, sheet: i }) }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></Field>
+        <Field label="Estimate start Elo from" hint="Best set 1650, middle 1500, last 1350. A start Elo in the file comes first."><select value={rank} onChange={e => setRank(e.target.value as RankBy)}>{(['seedRank', 'score', 'first9', 'average'] as const).filter(k => map.cols[k] !== undefined).map(k => <option key={k} value={k}>{String(sheet!.rows[map.header]?.[map.cols[k]!] ?? TARGETS[k])}</option>)}<option value="none">Same for all: 1500</option></select></Field>
+        <Choice label="Sets to import" value={only} options={[['all', 'All, with inactive sets'], ['active', 'Active only']]} onChange={setOnly} /></div>
+      <button className="link" onClick={() => setAdjust(true)}>{Object.keys(map.cols).length} columns recognised. Adjust</button>
+      {bad.length > 0 && <ul className="plain bad">{bad.slice(0, 20).map(r => <li key={r.line}>{r.message}</li>)}</ul>}
+      <ul className="list">{[...use].sort((a, b) => b.player!.startElo - a.player!.startElo).slice(0, 60).map(r => <li key={r.line}><div className={'item' + (r.player!.active ? '' : ' off')}><Avatar p={r.player} /><span className="grow"><b>{r.name}</b><small>{facts(r.player!)}{r.message ? ` · ${r.message}` : ''}</small></span><span className="figures"><b>{Math.round(r.player!.startElo)}</b><small>{r.status === 'new' ? r.player!.active ? 'New' : 'Inactive' : 'Update'}</small></span></div></li>)}</ul>{use.length > 60 && <p className="muted center">and {use.length - 60} more</p>}
+      <div className="dock"><button onClick={() => setSheets(null)}>Other file</button><button className="primary grow" disabled={!use.length || busy} onClick={save}>Import {use.length} sets</button></div>
+      {adjust && <Dialog title="Match columns" onClose={() => setAdjust(false)} actions={<button className="primary" onClick={() => setAdjust(false)}>Done</button>}><div className="form"><Field label="Heading row"><input type="number" min={1} value={map.header + 1} onChange={e => { const h = Math.max(0, Number(e.target.value) - 1); setMap({ ...map, header: h, cols: guessCols(sheet!.rows[h] ?? []) }) }} /></Field>{(Object.keys(TARGETS) as Target[]).map(t => <Field key={t} label={TARGETS[t]}><select value={map.cols[t] ?? ''} onChange={e => { const cols = { ...map.cols }; if (e.target.value === '') delete cols[t]; else cols[t] = Number(e.target.value); setMap({ ...map, cols }) }}><option value="">Not used</option>{(sheet!.rows[map.header] ?? []).map((c, i) => c === null || c === '' ? null : <option key={i} value={i}>{String(c)}</option>)}</select></Field>)}</div></Dialog>}
+    </>}
+  </Page>
+}

@@ -1,0 +1,67 @@
+import 'fake-indexeddb/auto'
+import { beforeAll, describe as D, expect, it } from 'vitest'
+import * as S from '../src/data/store'
+import * as A from '../src/data/actions'
+import { readXlsx, writeXlsx } from '../src/data/xlsx'
+import { fromSheets, toSheets } from '../src/data/archive'
+import { guess, plan, TEMPLATE } from '../src/data/importList'
+import { createCompetition, allFixtures } from '../src/domain/competition'
+import { replay } from '../src/domain/match'
+import { eloTable } from '../src/domain/rating'
+import type { Player } from '../src/domain/types'
+import { R } from './x01.test'
+
+const P = (id: string, o: Partial<Player> = {}): Player => ({ id, name: 'Set ' + id, active: true, startElo: 1500, eloSource: 'estimated', setups: [{ version: 1, validFrom: '2026-01-01' }], createdAt: 1, ...o })
+const m = (id: string) => S.get().matches.find(x => x.id === id)!
+const throwAll = async (id: string, s: string) => { for (const f of s.split(' ')) await A.recordDart(id, f) }
+beforeAll(async () => { await S.load(); await S.commit(() => ({ players: ['a', 'b', 'c', 'd'].map(x => P(x)) })) })
+const NINE = 'T20 T20 T20 M M M T20 T20 T20 M M M T20 T19 D12', LOSE = 'M M M T20 T20 T20 M M M T20 T20 T20 M M M T20 T19 D12'
+
+D('live match', () => {
+  it('undo, redo, multiplier, leg summary and single confirmation', async () => {
+    const id = await A.startMatch({ a: 'a', b: 'b', rules: R({ legsToWin: 2 }), starter: 0, rated: true })
+    await expect(A.startMatch({ a: 'c', b: 'd', rules: R(), starter: 0, rated: true })).rejects.toThrow('Finish or abandon')
+    await A.setMult(id, 'D'); expect(m(id).mult).toBe('D')
+    await throwAll(id, 'S20 S20 S20'); expect(m(id).mult).toBe('S')
+    let st = replay(m(id).rules, 0, m(id).darts); expect([st.rest[0], st.toThrow]).toEqual([441, 1])
+    await A.undo(id); st = replay(m(id).rules, 0, m(id).darts); expect([st.rest[0], st.toThrow, st.dartsLeft]).toEqual([461, 0, 1])
+    await A.redo(id); await A.undo(id); await A.undo(id); await A.undo(id); expect(m(id).darts.length).toBe(0)
+    await throwAll(id, NINE); expect(A.waiting(m(id))).toBe(true)
+    await A.recordDart(id, 'S1'); expect(m(id).darts.length).toBe(15)
+    await A.undo(id); expect(A.waiting(m(id))).toBe(false); await A.redo(id); expect(A.waiting(m(id))).toBe(true)
+    await A.nextLeg(id); await throwAll(id, LOSE)
+    await Promise.all([A.confirmMatch(id), A.confirmMatch(id)])
+    expect([m(id).status, m(id).finalSeq]).toEqual(['final', 1]); expect(eloTable(S.get().players, S.get().matches).rating.get('a')).toBe(1512)
+  })
+  it('B09/B14 a correction in a cup changes ratings and archives the final', async () => {
+    const c = createCompetition('Cup', 'cup', S.get().players.map(p => ({ id: p.id, name: p.name, elo: 1500 })), { rules: R(), rated: true }, 1, 1)
+    await A.saveComp(c)
+    const comp = () => S.get().comps[0], ids: string[] = []
+    for (let i = 0; i < 3; i++) { const f = allFixtures(comp())[i]; const id = await A.startMatch({ a: f.a!, b: f.b!, rules: R(), starter: 0, rated: true, comp: comp(), fixtureId: f.id }); await throwAll(id, NINE); await A.confirmMatch(id); ids.push(id) }
+    expect(comp().status).toBe('completed')
+    const fix = await A.correctMatch(ids[0]); for (let i = 0; i < 15; i++) await A.undo(fix)
+    await throwAll(fix, LOSE); expect(A.correctionImpact(m(fix))).toEqual([ids[2]])
+    await A.confirmMatch(fix)
+    expect(m(ids[2]).status).toBe('void'); expect(m(ids[0]).revision).toBe(2); expect(comp().status).toBe('active'); expect(m(fix)).toBeUndefined()
+    const f = allFixtures(comp())[2]; expect(f.a).toBe(allFixtures(comp())[0].b)
+  })
+})
+D('archive', () => {
+  it('B12 round trip with photo, live match and inactive set', async () => {
+    await S.commit(() => ({ players: [P('z', { active: false, photoId: 'img', notes: 'ä & <b> "x"' })], assets: [{ id: 'img', mime: 'image/jpeg', data: 'data:' + 'QUJD'.repeat(20000) }] }))
+    const id = await A.startMatch({ a: 'a', b: 'b', rules: R(), starter: 1, rated: true }); await throwAll(id, 'T20 S11'); await A.setMult(id, 'D')
+    const d = S.dataset(), sheets = toSheets(d, 'snap', 'test'), back = fromSheets(readXlsx(writeXlsx(sheets)))
+    for (const k of ['players', 'comps', 'matches', 'assets', 'settings'] as const) expect(JSON.parse(JSON.stringify(back.data[k])), k).toEqual(JSON.parse(JSON.stringify(d[k])))
+    const cut = sheets.map(s => s.name === 'AssetChunks' ? { ...s, rows: s.rows.slice(0, -1) } : s); expect(() => fromSheets(cut)).toThrow('AssetChunks')
+    const bent = sheets.map(s => s.name === 'Darts' ? { ...s, rows: s.rows.map((r, i) => i === 1 ? r.map((c, j) => j === 6 ? 'S1' : c) : r) } : s); expect(() => fromSheets(bent)).toThrow('changed or damaged')
+    await S.replaceAll(back.data); expect(m(id).darts.length).toBe(2); expect((await S.previousDataset())!.data.players.length).toBe(5)
+  })
+})
+D('player list', () => {
+  it('template, second import and errors (B13)', () => {
+    const s = readXlsx(writeXlsx([TEMPLATE])), g = guess(s), one = plan(s[0], g, 'seedRank', [], 0)
+    expect(one.map(r => [r.name, Math.round(r.player!.startElo), r.player!.active])).toEqual([['Falcon 23g', 1530, true], ['Nova 24g', 1500, true], ['Orion 22g', 1350, false]])
+    expect(plan(s[0], g, 'seedRank', one.map(r => r.player!), 0).map(r => r.status)).toEqual(['update', 'update', 'update'])
+    const dup = { ...s[0], rows: [...s[0].rows, ['falcon 23G'], [null, 'Target']] }; expect(plan(dup, g, 'none', [], 0).slice(3).map(r => r.message)).toEqual(['Players, row 5: same name as row 2', 'Players, row 6: no player name'])
+  })
+})

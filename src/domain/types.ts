@@ -1,0 +1,52 @@
+import type { Dart, Rules } from './match'
+import type { Field, Side } from './x01'
+
+export interface Setup { version: number; validFrom: string; model?: string; weightG?: number; shaft?: string; flight?: string; point?: string }
+/** Figures brought in from an earlier spreadsheet. Shown for reference, never mixed with app statistics. */
+export interface Legacy { first9?: number; average?: number; darts?: number; n180?: number; treble?: number; hit2019?: number; score?: number }
+/** One dart set. */
+export interface Player {
+  id: string; name: string; active: boolean; startElo: number; eloSource: 'entered' | 'estimated'
+  brand?: string; model?: string; weightG?: number; tungsten?: number; lengthMm?: number; diameterMm?: number
+  year?: number; price?: number; flag?: string; photoId?: string; shaft?: string; flight?: string; point?: string
+  notes?: string; alias?: string; acquiredOn?: string; retiredOn?: string; favourite?: boolean
+  setups: Setup[]; legacy?: Legacy; createdAt: number
+}
+export interface SideRef { playerId: string; name: string; setup: number }
+export interface MatchDoc {
+  id: string; rules: Rules; sides: [SideRef, SideRef]; starter: Side
+  status: 'live' | 'final' | 'abandoned' | 'void'; rated: boolean
+  darts: Dart[]; redo: Dart[]
+  /** Legs whose summary has been closed. */
+  ack: number
+  mult: 'S' | 'D' | 'T'; target?: Field
+  createdAt: number; finishedAt?: number; finalSeq?: number; revision: number
+  compId?: string; fixtureId?: string
+  /** Set on a working copy that corrects a confirmed match. */
+  corrects?: string
+  history?: { darts: Dart[]; replacedAt: number }[]
+}
+export interface Outcome { kind: 'played' | 'walkover' | 'bye'; winner: Side | 'draw'; legs: [number, number]; sets: [number, number] }
+export interface Fixture {
+  id: string; round: number; slot: number; a: string | null; b: string | null
+  srcA?: string; srcB?: string; starter: Side; rules?: Rules; matchId?: string; outcome?: Outcome; cancelled?: boolean
+}
+export interface Stage { id: string; type: 'table' | 'qualify' | 'bracket' | 'playoff'; name: string; division?: number; fixtures: Fixture[] }
+export interface Entry { id: string; seed: number; elo: number; division?: number; state: 'active' | 'withdrawn' }
+export interface CompConfig {
+  rules: Rules; rated: boolean
+  schedule?: 'single' | 'double' | 'games'; games?: number
+  divisions?: number; size?: number; playoffRules?: Rules
+  /** Main draw size for cups. */
+  field?: number
+  /** Legs to win by players left, e.g. {64: 4, 32: 5}. 0 = qualifying. */
+  legsByRound?: Record<number, number>
+}
+export interface Competition {
+  id: string; name: string; mode: 'league' | 'roundrobin' | 'cup'; status: 'active' | 'completed'
+  seed: number; createdAt: number; revision: number; season?: number; parentId?: string
+  config: CompConfig; entries: Entry[]; stages: Stage[]; waitlist: string[]
+  /** League: the regular season is locked. */
+  closed?: boolean
+  notes: string[]
+}

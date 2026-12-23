@@ -1,0 +1,30 @@
+# Dartsscorer
+
+A steel darts scorer for one thrower and many dart sets: leagues, round robins, cups, Elo, TOP and a collection. It runs in the browser, works offline, and keeps all data on the device.
+
+## Commands
+
+- `npm install`, then `npm run dev` to work on it
+- `npm test` runs the rule, season, storage and archive tests
+- `npm run build` writes the finished app to `dist/`; `npm run preview` serves it locally
+- `DEMO=1 npx vitest run tests/demo.test.ts` rebuilds `docs/demo-backup.xlsx` (72 invented sets, a finished season, a cup)
+
+Publish the contents of `dist/` on any HTTPS address. Moving to another address starts with empty storage: export a workbook first and restore it there.
+
+## Structure
+
+- `src/domain`: rules only, without screen or storage. A match is a starter plus a list of darts; `replay` derives everything else.
+- `src/data`: IndexedDB, commands, Excel reading and writing, backup.
+- `src/ui`: screens.
+
+## Differences from the specification (v1.2)
+
+- Each match stores its darts, revisions and result in one record. There is no separate event table; standings, Elo, TOP and records are always recalculated.
+- Backups restore in one database transaction. The previous data stays available under Data & backup.
+- A backup is refused if a sheet was edited, because its checksum no longer matches. Checksums detect damage, not forgery.
+- Leagues can have two or three divisions as well as four or more.
+- Double-out suggestions follow a common checkout chart first, then the sorting rule in FIN-01.
+- Cups can use a different number of legs in each round.
+- Photos are stored at 900 pixels. The original file is not kept.
+- The caller uses the English voice of the device. No recorded number pack is included.
+- Not built yet: Swiss, groups, World Championship calculator, Cricket, drills, bots, set comparison, brand logos, confidence intervals, saved filters, choice of table columns, and statistics filters for division, round, set-up version and starter.
