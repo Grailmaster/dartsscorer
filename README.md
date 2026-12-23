@@ -7,6 +7,7 @@ A steel darts scorer for one thrower and many dart sets: leagues, round robins, 
 - `npm install`, then `npm run dev` to work on it
 - `npm test` runs the rule, season, storage and archive tests
 - `npm run build` writes the finished app to `dist/`; `npm run preview` serves it locally
+- `npm run single` also writes `Dartsscorer.html`, the whole app in one file that opens with a double click
 - `DEMO=1 npx vitest run tests/demo.test.ts` rebuilds `docs/demo-backup.xlsx` (72 invented sets, a finished season, a cup)
 
 Publish the contents of `dist/` on any HTTPS address. Moving to another address starts with empty storage: export a workbook first and restore it there.
