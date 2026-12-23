@@ -45,3 +45,17 @@ export function driftTable(players: Player[], matches: MatchDoc[], window = 2000
   }
   return out
 }
+
+export interface GripRow { grip: number; sets: number; drift: number; left: number; right: number }
+export interface GripLink { rows: GripRow[]; sets: number; /** Change in drift per grip step, as a share of darts. */ slope: number | null; margin: number; verdict: 'few' | 'right' | 'left' | 'none' }
+/** Relates grip level to drift, one point per set. Drift is right minus left, whatever its size. */
+export function gripLink(players: Player[], drift: Map<string, Drift>): GripLink {
+  const pts = players.flatMap(p => { const x = drift.get(p.id); return p.grip && x && (x.source === 'list' || x.darts >= 300) ? [{ g: p.grip, y: x.right - x.left, side: x.side }] : [] }), n = pts.length
+  const rows = [1, 2, 3, 4, 5].flatMap(grip => { const l = pts.filter(p => p.g === grip); return l.length ? [{ grip, sets: l.length, drift: l.reduce((a, p) => a + p.y, 0) / l.length, left: l.filter(p => p.side === 'left').length, right: l.filter(p => p.side === 'right').length }] : [] })
+  const mg = pts.reduce((a, p) => a + p.g, 0) / n, my = pts.reduce((a, p) => a + p.y, 0) / n, sxx = pts.reduce((a, p) => a + (p.g - mg) ** 2, 0)
+  if (n < 10 || rows.length < 3) return { rows, sets: n, slope: null, margin: 0, verdict: 'few' }
+  const slope = pts.reduce((a, p) => a + (p.g - mg) * (p.y - my), 0) / sxx, rest = pts.reduce((a, p) => a + (p.y - my - slope * (p.g - mg)) ** 2, 0)
+  // Student t for 95 %, close enough from 8 degrees of freedom on.
+  const margin = (1.96 + 2.6 / (n - 2)) * Math.sqrt(rest / (n - 2) / sxx)
+  return { rows, sets: n, slope, margin, verdict: Math.abs(slope) <= margin ? 'none' : slope > 0 ? 'right' : 'left' }
+}

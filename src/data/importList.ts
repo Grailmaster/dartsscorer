@@ -5,7 +5,7 @@ import { norm, uid } from '../domain/util'
 
 export const TARGETS = {
   name: 'Player name', id: 'Player ID', brand: 'Brand', model: 'Model', weightG: 'Weight (g)', active: 'Active', startElo: 'Start Elo', seedRank: 'Seed rank',
-  first9: 'First 9 average', average: '3-dart average', score: 'Own rating', shaft: 'Shaft', flight: 'Flight', point: 'Point', tungsten: 'Tungsten', lengthMm: 'Length (mm)', diameterMm: 'Diameter (mm)',
+  first9: 'First 9 average', average: '3-dart average', score: 'Own rating', shaft: 'Shaft', flight: 'Flight', point: 'Point', tungsten: 'Tungsten', lengthMm: 'Length (mm)', diameterMm: 'Diameter (mm)', grip: 'Grip (1 to 5)',
   year: 'Year', price: 'Price', flag: 'Flag', notes: 'Notes', darts: 'Darts thrown', n180: '180s', treble: 'Treble rate', hit2019: '20/19 rate', ones: 'Darts in 1', fives: 'Darts in 5', fewest: 'Fewest darts in a leg', league: 'League', settled: 'Set-up settled',
 } as const
 export type Target = keyof typeof TARGETS
@@ -13,7 +13,7 @@ const WORDS: Record<Target, string[]> = {
   name: ['playername', 'player', 'dartset', 'spieler', 'spielername'], id: ['playerid'], brand: ['brand', 'company', 'firma', 'marke', 'manufacturer'], model: ['model', 'modell', 'name'],
   weightG: ['weightg', 'weight', 'grams', 'gewicht', 'gramm'], active: ['active', 'aktiv'], startElo: ['startelo', 'elo'], seedRank: ['seedrank', 'seed'],
   first9: ['first9avg', 'first9', 'first9average'], average: ['average', 'avg', '3da', '3dartaverage'], score: ['greatness', 'rating', 'score'], shaft: ['shaft', 'shafts'], flight: ['flight', 'flights'], point: ['point', 'points', 'tips'],
-  tungsten: ['tungsten', 'wolfram'], lengthMm: ['mm', 'length', 'lengthmm', 'länge'], diameterMm: ['thickness', 'diameter', 'diametermm'], year: ['year', 'jahr'], price: ['price', 'preis'], flag: ['flag', 'flagge', 'country'],
+  tungsten: ['tungsten', 'wolfram'], lengthMm: ['mm', 'length', 'lengthmm', 'länge'], diameterMm: ['thickness', 'diameter', 'diametermm'], grip: ['grip', 'griplevel', 'gripscore', 'griprating', 'grip15', 'griff', 'griffigkeit'], year: ['year', 'jahr'], price: ['price', 'preis'], flag: ['flag', 'flagge', 'country'],
   notes: ['notes', 'comment', 'notizen', 'kommentar'], darts: ['thrown', 'dartsthrown'], n180: ['180s', '180'], treble: ['triplerate', 'treblerate'], hit2019: ['2019rate', '20/19rate', '2019hitrate'],
   ones: ['no1', 'ones'], fives: ['no5', 'fives'], fewest: ['min', 'fewestdarts', 'bestleg'], league: ['liga', 'league', 'division'], settled: ['perfectsetup'],
 }
@@ -66,11 +66,14 @@ export function plan(sheet: Sheet, map: Mapping, rankBy: RankBy, existing: Playe
     seen.set(norm(name), line)
     const active = flagOf(get(r, 'active')); if (active === null) return bad('Active must be yes or no')
     const given = number(get(r, 'startElo'))
-    const id = text(get(r, 'id')), old = (id && byId.get(id)) || byName.get(norm(name))
+    const id = text(get(r, 'id'))
     if (id && byId.get(id) && byName.get(norm(name)) && byName.get(norm(name))!.id !== id) return bad('this name belongs to another player ID')
+    const old = (id && byId.get(id)) || byName.get(norm(name)), gripCell = text(get(r, 'grip')), gripRead = number(get(r, 'grip')), listGrip = gripRead !== undefined && gripRead >= 1 && gripRead <= 5 ? Math.round(gripRead) : undefined
+    // A grip level set in the app stays; the list only fills gaps.
+    const grip = old?.grip ?? listGrip, gripNote = gripCell && listGrip === undefined ? 'Grip must be 1 to 5, not used' : listGrip !== undefined && grip !== listGrip ? `Grip ${grip} from the app stays (list: ${listGrip})` : undefined
     const pct = (n?: number) => n === undefined ? undefined : n <= 1 ? Math.round(n * 1000) / 10 : n
     const details = {
-      brand: text(get(r, 'brand')), model: text(get(r, 'model')), weightG: number(get(r, 'weightG')), tungsten: pct(number(get(r, 'tungsten'))), lengthMm: number(get(r, 'lengthMm')), diameterMm: number(get(r, 'diameterMm')),
+      brand: text(get(r, 'brand')), model: text(get(r, 'model')), weightG: number(get(r, 'weightG')), tungsten: pct(number(get(r, 'tungsten'))), lengthMm: number(get(r, 'lengthMm')), diameterMm: number(get(r, 'diameterMm')), grip,
       year: number(get(r, 'year')), price: number(get(r, 'price')), flag: text(get(r, 'flag')), shaft: text(get(r, 'shaft')), flight: text(get(r, 'flight')), point: text(get(r, 'point')), notes: text(get(r, 'notes')),
     }
     const known = Object.fromEntries(Object.entries(details).filter(([, v]) => v !== undefined))
@@ -82,10 +85,10 @@ export function plan(sheet: Sheet, map: Mapping, rankBy: RankBy, existing: Playe
     const start = given && given > 0 ? given : estimate.get(line) ?? 1500
     if (old) {
       const restart = old.eloSource === 'estimated' && !played.has(old.id) && (given || estimate.has(line)) ? { startElo: start, eloSource: given ? 'entered' as const : 'estimated' as const } : {}
-      return { line, name, status: 'update', player: { ...old, name, ...known, ...withLegacy, ...restart } }
+      return { line, name, status: 'update', message: gripNote, player: { ...old, name, ...known, ...withLegacy, ...restart } }
     }
     return {
-      line, name, status: 'new', message: given && (given < 500 || given > 2500) ? 'Unusual start Elo' : undefined,
+      line, name, status: 'new', message: given && (given < 500 || given > 2500) ? 'Unusual start Elo' : gripNote,
       player: {
         id: id ?? uid(), name, active: active ?? true, startElo: start, eloSource: given ? 'entered' : 'estimated', ...known, ...withLegacy, createdAt: now,
         setups: [{ version: 1, validFrom: day, model: details.model, weightG: details.weightG, shaft: details.shaft, flight: details.flight, point: details.point }],
@@ -102,7 +105,7 @@ export const unused = (sheet: Sheet, map: Mapping) => {
 export function imported(p: Player): [string, string][] {
   const l = p.legacy ?? {}, n = (v?: number, unit = '', digits = 2) => v === undefined ? '' : v.toLocaleString('en-GB', { maximumFractionDigits: digits }) + unit
   return ([
-    ['Brand', p.brand], ['Model', p.model], ['Weight', n(p.weightG, ' g')], ['Tungsten', n(p.tungsten, '%')], ['Length', n(p.lengthMm, ' mm')], ['Diameter', n(p.diameterMm, ' mm')], ['Year', p.year === undefined ? '' : String(p.year)], ['Price', p.price === undefined ? '' : '€' + n(p.price)],
+    ['Brand', p.brand], ['Model', p.model], ['Weight', n(p.weightG, ' g')], ['Tungsten', n(p.tungsten, '%')], ['Length', n(p.lengthMm, ' mm')], ['Diameter', n(p.diameterMm, ' mm')], ['Grip', p.grip === undefined ? '' : `${p.grip} of 5`], ['Year', p.year === undefined ? '' : String(p.year)], ['Price', p.price === undefined ? '' : '€' + n(p.price)],
     ['Shaft', p.shaft], ['Flight', p.flight], ['Point', p.point], ['Notes', p.notes], ...legacyFacts(l),
   ] as [string, string | undefined][]).filter((x): x is [string, string] => !!x[1])
 }

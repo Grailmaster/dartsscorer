@@ -1,5 +1,5 @@
 import { describe as D, expect, it } from 'vitest'
-import { driftTable } from '../src/domain/drift'
+import { driftTable, gripLink } from '../src/domain/drift'
 import type { MatchDoc, Player } from '../src/domain/types'
 import { R } from './x01.test'
 
@@ -29,6 +29,12 @@ D('drift', () => {
     const right = ['S20', 'S1', 'S20', 'T20', 'S1', 'S20'], left = ['S20', 'S5', 'S20', 'T20', 'S5', 'S20'], ps = [player('a')]
     expect(driftTable(ps, many(2, right)).get('a')!.side).toBeNull(); expect(driftTable(ps, many(30, right)).get('a')!.side).toBe('right')
     const both = [...many(100, right), ...many(100, left, 101)]; expect(driftTable(ps, both, 2000).get('a')!.side).toBe('left')
+  })
+  it('relates grip to drift', () => {
+    const ps = Array.from({ length: 15 }, (_, i) => player('p' + i)).map((p, i) => ({ ...p, grip: 1 + (i % 5), legacy: { fives: 14 - (i % 5) + (i % 3), ones: 14 + (i % 5), darts: 2000 } }))
+    const x = gripLink(ps, driftTable(ps, [])); expect(x.verdict).toBe('right'); expect(x.slope!).toBeCloseTo(0.02, 2); expect(x.rows.map(r => r.sets)).toEqual([3, 3, 3, 3, 3])
+    expect(gripLink(ps.slice(0, 9), driftTable(ps, [])).verdict).toBe('few')
+    const flat = ps.map((p, i) => ({ ...p, grip: 1 + ((i * 7) % 4) })).map((p, i) => ({ ...p, legacy: { fives: 12 + (i % 3), ones: 14 - (i % 4), darts: 2000 } })); expect(gripLink(flat, driftTable(flat, [])).verdict).toBe('none')
   })
   it('uses the imported list as a first hint', () => {
     const t = driftTable([player('a', { ones: 19, fives: 11, darts: 2000 }), player('b', { ones: 15, fives: 14, darts: 2000 }), player('c')], [])

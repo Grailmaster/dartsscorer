@@ -35,7 +35,7 @@ export function Players() {
   </Page>
 }
 
-const FACTS: [keyof Player, string][] = [['brand', 'Brand'], ['model', 'Model'], ['weightG', 'Weight (g)'], ['tungsten', 'Tungsten (%)'], ['lengthMm', 'Length (mm)'], ['diameterMm', 'Diameter (mm)'], ['shaft', 'Shaft'], ['flight', 'Flight'], ['point', 'Point'], ['year', 'Year'], ['price', 'Price (€)'], ['acquiredOn', 'Acquired on'], ['retiredOn', 'Retired on']]
+const FACTS: [keyof Player, string][] = [['brand', 'Brand'], ['model', 'Model'], ['weightG', 'Weight (g)'], ['tungsten', 'Tungsten (%)'], ['lengthMm', 'Length (mm)'], ['diameterMm', 'Diameter (mm)'], ['grip', 'Grip (1 to 5)'], ['shaft', 'Shaft'], ['flight', 'Flight'], ['point', 'Point'], ['year', 'Year'], ['price', 'Price (€)'], ['acquiredOn', 'Acquired on'], ['retiredOn', 'Retired on']]
 export function PlayerDetail({ id }: { id: string }) {
   const p = useStore(s => s.players.find(p => p.id === id)), d = useDerived()
   if (!p) return <Page title="Dart set" up="players"><Empty>Set not found.</Empty></Page>
@@ -83,7 +83,7 @@ export function PlayerForm({ id }: { id?: string }) {
     if (get().players.some(p => p.id !== id && norm(p.name) === norm(name))) return toast('This name is taken. Add the weight or model to tell the sets apart.')
     const elo = Number(f.startElo); if (!(elo > 0)) return toast('Start Elo must be a positive number.')
     const now = Date.now(), today = new Date().toISOString().slice(0, 10), photoId = photo ? uid() : old?.photoId
-    const fields = { brand: s('brand'), model: s('model'), weightG: n('weightG'), tungsten: n('tungsten'), lengthMm: n('lengthMm'), diameterMm: n('diameterMm'), year: n('year'), price: n('price'), flag: s('flag')?.toUpperCase(), shaft: s('shaft'), flight: s('flight'), point: s('point'), notes: s('notes'), alias: s('alias'), acquiredOn: s('acquiredOn') }
+    const fields = { brand: s('brand'), model: s('model'), weightG: n('weightG'), tungsten: n('tungsten'), lengthMm: n('lengthMm'), diameterMm: n('diameterMm'), grip: n('grip'), year: n('year'), price: n('price'), flag: s('flag')?.toUpperCase(), shaft: s('shaft'), flight: s('flight'), point: s('point'), notes: s('notes'), alias: s('alias'), acquiredOn: s('acquiredOn') }
     const setup = (version: number, validFrom: string): Setup => ({ version, validFrom, model: fields.model, weightG: fields.weightG, shaft: fields.shaft, flight: fields.flight, point: fields.point })
     const last = old?.setups.at(-1), setups = !old || !last ? [setup(1, today)] : changed ? (played && asNew ? [...old.setups, setup(last.version + 1, today)] : [...old.setups.slice(0, -1), setup(last.version, last.validFrom)]) : old.setups
     const base: Player = old ?? { id: uid(), name, active: true, startElo: elo, eloSource: 'entered', setups, createdAt: now }
@@ -96,6 +96,7 @@ export function PlayerForm({ id }: { id?: string }) {
       {text('name', 'Name', 'text', { maxLength: 60, autoFocus: !old })}
       <div className="row2">{text('brand', 'Brand', 'text', { list: 'brands' })}{text('model', 'Model')}</div><datalist id="brands">{[...brands].map(b => <option key={b} value={b} />)}</datalist>
       <div className="row2">{text('weightG', 'Weight (g)', 'number')}{text('tungsten', 'Tungsten (%)', 'number')}</div>
+      <Choice label="Grip, from 1 (smooth) to 5 (very grippy)" value={f.grip ?? ''} options={[['', '–'], ...['1', '2', '3', '4', '5'].map(g => [g, g] as const)]} onChange={v => setF({ ...f, grip: v })} />
       <div className="row2">{text('shaft', 'Shaft')}{text('flight', 'Flight')}</div>
       <div className="row2">{text('point', 'Point')}{text('startElo', rated ? 'Start Elo (fixed)' : 'Start Elo', 'number', { disabled: rated })}</div>
       {played && changed && <Choice label="Equipment has changed" value={asNew ? 'new' : 'fix'} options={[['new', 'New set-up from today'], ['fix', 'Correct a mistake']]} onChange={v => setAsNew(v === 'new')} />}

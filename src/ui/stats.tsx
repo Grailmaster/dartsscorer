@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { avg3, BINS, collect, doublesHit, empty, first12, first9, legRecords, OVER, rate2019, streak, trebleRate, matchStats, type Agg } from '../domain/stats'
+import { gripLink } from '../domain/drift'
 import { topTable } from '../domain/rating'
 import { poolOf } from '../domain/match'
 import { label, type Field as BoardField } from '../domain/x01'
@@ -95,7 +96,7 @@ export function Stats({ tab = 'tables', id }: { tab?: string; id?: string }) {
     {tab === 'records' && <Records d={d} matches={ms} />}
     {tab === 'overview' && (first ? <>{who}<StatBlock key={first} a={collect(ms).get(first) ?? empty()} /></> : <Empty>Play a match to see statistics.</Empty>)}
     {tab === 'h2h' && (first ? <>{who}<HeadToHead id={first} ms={ms} d={d} /></> : <Empty>Play a match to see statistics.</Empty>)}
-    {tab === 'me' && (mine.avgDarts ? <Thrower ms={ms} /> : <Empty>Play a match to see statistics.</Empty>)}
+    {tab === 'me' && <>{mine.avgDarts ? <Thrower ms={ms} /> : <Empty>Play a match to see your form.</Empty>}<GripAndDrift d={d} /></>}
     {tab === 'progress' && <Progress d={d} first={first} />}
   </Page>
 }
@@ -110,6 +111,13 @@ function Thrower({ ms }: { ms: MatchDoc[] }) {
   const line = (f: (n: number, dn: number, a: Agg[]) => number | null) => [...byDay].map(([k, a]) => ({ t: Date.parse(k), v: f(0, 0, a) })).filter((p): p is { t: number; v: number } => p.v !== null)
   const sum = (a: Agg[], k: 'points' | 'avgDarts' | 'f9' | 'f9Darts' | 'hits' | 'tries') => a.reduce((n, x) => n + x[k], 0)
   return <><p className="muted">Your own form with all sets together, per playing day.</p><LineChart title="First 9 average" by="date" series={[{ name: 'All sets', points: line((_, __, a) => r(3 * sum(a, 'f9'), sum(a, 'f9Darts'))) }]} /><LineChart title="3-dart average" by="date" series={[{ name: 'All sets', points: line((_, __, a) => r(3 * sum(a, 'points'), sum(a, 'avgDarts'))) }]} /><LineChart title="Doubles hit (%)" by="date" series={[{ name: 'All sets', points: line((_, __, a) => { const x = r(sum(a, 'hits'), sum(a, 'tries')); return x === null ? null : 100 * x }) }]} /></>
+}
+/** Does a stronger grip pull the dart to one side? One point per set. */
+function GripAndDrift({ d }: { d: Derived }) {
+  const x = gripLink([...d.byId.values()], d.drift), side = (v: number) => `${pct(Math.abs(v))} ${v >= 0 ? 'right' : 'left'}`
+  return <section><h2>Grip and drift</h2><p>{x.verdict === 'few' ? `Rate the grip of at least 10 sets, on three or more levels, to see whether grip changes your drift. Usable so far: ${x.sets}.`
+    : x.verdict === 'none' ? 'No clear link between grip and drift so far.' : <><b>A stronger grip goes with more drift to the {x.verdict}.</b> Each grip step moves {pct(Math.abs(x.slope!))} of your darts, give or take {pct(x.margin)}.</>}</p>
+    {x.rows.length > 0 && <div className="scroll"><table className="mini"><thead><tr><th>Grip</th><th>Sets</th><th>Mean drift</th><th>Lean left</th><th>Lean right</th></tr></thead><tbody>{x.rows.map(r => <tr key={r.grip}><td>{r.grip}</td><td>{r.sets}</td><td>{side(r.drift)}</td><td>{r.left}</td><td>{r.right}</td></tr>)}</tbody></table></div>}</section>
 }
 function Progress({ d, first }: { d: Derived; first?: string }) {
   // A slot keeps its colour when another set is removed.

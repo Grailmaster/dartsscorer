@@ -8,6 +8,8 @@ export interface Legacy { first9?: number; average?: number; darts?: number; n18
 export interface Player {
   id: string; name: string; active: boolean; startElo: number; eloSource: 'entered' | 'estimated'
   brand?: string; model?: string; weightG?: number; tungsten?: number; lengthMm?: number; diameterMm?: number
+  /** 1 = smooth, 5 = very strong grip. */
+  grip?: number
   year?: number; price?: number; flag?: string; photoId?: string; shaft?: string; flight?: string; point?: string
   notes?: string; alias?: string; acquiredOn?: string; retiredOn?: string; favourite?: boolean
   setups: Setup[]; legacy?: Legacy; createdAt: number
