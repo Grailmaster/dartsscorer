@@ -38,6 +38,7 @@ D('tied matches', () => {
 D('flags', () => {
   it('follow the brand unless chosen', () => {
     expect([brandFlag('SHOT'), brandFlag('Shot Darts'), brandFlag('Target Japan'), brandFlag('Bull\'s'), brandFlag('Misc'), flagOf({ brand: 'Target' }), flagOf({ brand: 'Target', flag: 'DE' }), flagOf({ brand: 'Target', flag: 'NONE' })]).toEqual(['NZ', 'NZ', 'JP', 'NL', undefined, 'GB-ENG', 'DE', undefined])
+    expect([brandFlag('One80'), brandFlag('ONE80 Darts'), brandFlag('Caliburn')]).toEqual(['DE', 'DE', 'CN'])
     expect([parseFlag('de'), parseFlag('England'), parseFlag('USA'), parseFlag('GB-ENG'), parseFlag('xx')]).toEqual(['DE', 'GB-ENG', 'US', 'GB-ENG', undefined])
   })
 })

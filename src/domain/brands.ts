@@ -11,11 +11,11 @@ const HOME: Record<string, string[]> = {
   'GB-WLS': ['Red Dragon', 'Nodor'],
   JP: ['Target Japan', 'L-Style', 'Dynasty', 'Cosmo Darts', 'Trinidad', 'DMC', 'Green Room', 'TIGA', 'Joker Driver', 'S4 Darts', 'Samurai Darts', 'Basara', 'A-Flow', 'Monster Darts', 'G’s Darts', 'Unicorn Japan', 'Yoshimura Barrels', 'Harrows Japan'],
   NL: ['Bull’s', 'Bull’s NL', 'GOAT', 'KOTO', 'XQMax Darts', 'McKicks', 'Masterdarts', 'Longfield'],
-  DE: ['Bull’s Germany', 'BEAZD', 'Precise 180', 'Darts Weissmann', 'Carromco', 'McDart', 'Karella', 'Dart König'],
+  DE: ['Bull’s Germany', 'BEAZD', 'Precise 180', 'Darts Weissmann', 'Carromco', 'McDart', 'Karella', 'Dart König', 'One80'],
   NZ: ['Shot', 'Puma Darts'],
   AU: ['Formula Sports'],
   US: ['Galaxy', 'Bottelsen', 'Viper', 'LaserDarts', 'Piranha', 'Voks', 'Halex', 'Arachnid', 'Accudart', 'Fat Cat'],
-  CN: ['Cuesoul', 'CyeeLife', 'Caliburn', 'One80'],
+  CN: ['Cuesoul', 'CyeeLife', 'Caliburn'],
   NO: ['Superdarts'],
   KR: ['Bulls Fighter'],
 }
