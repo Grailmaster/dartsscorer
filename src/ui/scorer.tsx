@@ -3,7 +3,7 @@ import { get, useStore } from '../data/store'
 import * as A from '../data/actions'
 import { describe, editDart, replay, type Leg, type MatchState, type Visit } from '../domain/match'
 import { advise, canFinish, routes } from '../domain/checkout'
-import { isField, label, parseField, points, type Field, type Side } from '../domain/x01'
+import { label, parseField, points, type Field, type Side } from '../domain/x01'
 import { avg3, doublesHit, first9, matchStats } from '../domain/stats'
 import { SCORING_ABOVE } from '../domain/rating'
 import type { MatchDoc } from '../domain/types'
@@ -30,7 +30,7 @@ function announce(m: MatchDoc) {
   const n = st.toThrow
   if (st.opened[n] && canFinish(st.rest[n], 3, m.rules.out)) call.require(name(n), n, st.rest[n])
 }
-const KEYS = [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14, 15], [16, 17, 18, 19, 20]]
+const KEYS = [[1, 2, 3, 4, 5, 6, 7], [8, 9, 10, 11, 12, 13, 14], [15, 16, 17, 18, 19, 20, 25]]
 
 function useWakeLock(on: boolean) {
   useEffect(() => {
@@ -88,8 +88,9 @@ export function Scorer({ id }: { id: string }) {
   const lean = d.drift.get(m.sides[s].playerId)?.side, drift = cfg.showDrift && lean !== 'centre' && st.rest[s] > SCORING_ABOVE && !waiting && !st.over ? lean : null
   const visits = current?.visits ?? [], round = Math.floor((visits.length - (st.visit ? 1 : 0)) / 2) + 1
   const fresh = !st.visit && visits.length > 0
-  const press = (n: number) => act((m.mult === 'S' ? 'S' : m.mult) + n)
-  const key = (f: Field, text: string, cls = '') => <button key={f} className={'key ' + cls + (hint === f ? ' hint' : '')} onClick={() => act(f)}>{text}</button>
+  /** What a number key means under the chosen multiplier. There is no treble 25. */
+  const fieldOf = (n: number): Field | null => n === 25 ? m.mult === 'S' ? 'SB' : m.mult === 'D' ? 'DB' : null : (m.mult + n) as Field
+  const face = (n: number) => n === 25 ? m.mult === 'D' ? 'Bull' : '25' : <>{m.mult === 'S' ? '' : <small>{m.mult}</small>}{n}</>
   const leave = async () => { hush(); back('home') }
 
   return <div className={'scorer' + (cfg.animations ? '' : ' still')}>
@@ -102,30 +103,32 @@ export function Scorer({ id }: { id: string }) {
     <section className="score">
       {([0, 1] as const).map(i => {
         const active = s === i && !st.over && !waiting, v = active ? st.visit : [...visits].reverse().find(v => v.side === i && v.outcome !== 'open')
-        const a = matchStats(m, cfg.scope === 'leg' ? (leg?.index ?? 0) : undefined)[i]
+        const a = matchStats(m, cfg.scope === 'leg' ? (leg?.index ?? 0) : undefined)[i], sets = m.rules.setsToWin > 1
+        const thrown = visits.filter(v => v.side === i).reduce((n, v) => n + v.darts.length, 0)
         return <div key={i} className={'side' + (active ? ' active' : '')} aria-current={active || undefined}>
-          <div className="who"><strong className="rest" key={active ? 'a' + flash : 'i'}>{waiting || st.over ? (leg?.winner === i ? 0 : [...(leg?.visits ?? [])].reverse().find(v => v.side === i)?.after ?? m.rules.start) : st.rest[i]}</strong><span className="name">{active && <Icon n="arrow" />}{m.sides[i].name}</span></div>
-          <div className="throws"><div className="slots">{[0, 1, 2].map(n => <span key={n} className={'slot' + (v?.darts[n] ? ' full' : '') + (active && n === (v?.darts.length ?? 0) ? ' now' : '')}>{v?.darts[n] ? label(v.darts[n].f) : ''}</span>)}</div>
-            <small>{v ? v.outcome === 'bust' ? 'Bust' : <>Visit <b>{v.scored}</b></> : active ? 'To throw' : '\u00a0'}</small></div>
-          <dl><div><dt>Legs</dt><dd>{m.rules.setsToWin > 1 ? st.setLegs[i] : st.legsWon[i]}</dd></div>{m.rules.setsToWin > 1 && <div><dt>Sets</dt><dd>{st.setsWon[i]}</dd></div>}{cfg.showStats && <div className="avg"><dt>3DA</dt><dd>{num(avg3(a), 1)}</dd></div>}</dl>
+          <div className="who"><small className={'thrown' + (leg?.starter === i ? ' starts' : '')} aria-label={`${thrown} darts thrown in this leg${leg?.starter === i ? ', started the leg' : ''}`}><Icon n="dart" />{thrown}</small><strong className="rest" key={active ? 'a' + flash : 'i'}>{waiting || st.over ? (leg?.winner === i ? 0 : [...(leg?.visits ?? [])].reverse().find(v => v.side === i)?.after ?? m.rules.start) : st.rest[i]}</strong><span className="name">{m.sides[i].name}</span></div>
+          <div className="throws"><div className="slots">{[0, 1, 2].map(n => <span key={n} className={'cell' + (active && n === (v?.darts.length ?? 0) ? ' now' : '')}>{v?.darts[n] ? label(v.darts[n].f) : ''}</span>)}</div>
+            <div className={'cell total' + (v?.outcome === 'bust' ? ' bad' : '')} aria-label="Visit score">{v ? v.outcome === 'bust' ? 'Bust' : v.scored : 0}</div></div>
+          <div className="won"><div className="slots"><span className="cell">{sets ? st.setLegs[i] : st.legsWon[i]}<small>{sets ? 'Legs' : st.legsWon[i] === 1 ? 'Leg' : 'Legs'}</small></span>{sets && <span className="cell">{st.setsWon[i]}<small>Sets</small></span>}</div>
+            {cfg.showStats && <div className="cell avg"><small>Ø</small>{num(avg3(a), 1)}</div>}</div>
         </div>
       })}
       <div className="history" aria-label="Last visits">{visits.filter(v => v.outcome !== 'open').slice(-5).reverse().map((v, i) => <div key={visits.length - i}><span>{m.sides[v.side].name}</span><span>{v.darts.map(d => label(d.f)).join(' · ')}</span><b>{v.outcome === 'bust' ? 'Bust' : v.scored}</b><span>{v.after}</span></div>)}</div>
     </section>
     <section className="entry">
-      <div className="advice">
-        <div className="route" aria-live="polite">{typed ? <><small>Typed</small><b>{typed}</b></> : cfg.showCheckout && advice ? <><small>{advice.kind === 'checkout' ? 'Checkout' : `Set up ${advice.leaves}`}</small><b>{advice.route.map(label).join('  ')}</b>{advice.alternatives[0] && <small className="alt">or {advice.alternatives.slice(0, 2).map(r => r.map(label).join(' ')).join(' · ')}</small>}</> : drift ? <><small>{driftLabel(d.drift.get(m.sides[s].playerId))}</small><b className="aim">Aim slightly {drift === 'right' ? 'left' : 'right'}</b></> : null}</div>
-        {cfg.showTarget && direct && <button className={'chip' + (m.target ? ' on' : '')} aria-pressed={!!m.target} onClick={() => run(() => A.setTarget(id, m.target ? undefined : hint && routes(st.rest[s], 1, m.rules.out).some(r => r[0] === hint) ? hint : direct))}>Aimed at {label(m.target ?? direct)}</button>}
-        <button className="icon" aria-label="Edit dart" disabled={!m.darts.length} onClick={() => setSheet('edit')}><Icon n="edit" /></button>
-        <button className="icon" aria-label="Redo" disabled={!m.redo.length} onClick={() => run(() => A.redo(id))}><Icon n="redo" /></button>
+      <p className={'turn' + (fresh ? ' switch' : '')}>{saveError ? 'Couldn’t save. Retry or export your data.' : fresh ? `Switch to ${m.sides[s].name}` : `Round ${round}, ${m.sides[s].name} to throw`}</p>
+      <div className="keys">
+        <div className="tool">
+          <div className="route" aria-live="polite">{typed ? <><small>Typed</small><b>{typed}</b></> : cfg.showCheckout && advice ? <><small>{advice.kind === 'checkout' ? 'Checkout' : `Set up ${advice.leaves}`}</small><b>{advice.route.map(label).join('  ')}</b>{advice.alternatives[0] && <small className="alt">or {advice.alternatives.slice(0, 2).map(r => r.map(label).join(' ')).join(' · ')}</small>}</> : drift ? <><small>{driftLabel(d.drift.get(m.sides[s].playerId))}</small><b className="aim">Aim slightly {drift === 'right' ? 'left' : 'right'}</b></> : <b className="sum">{st.visit?.scored ?? 0}</b>}</div>
+          <button className="key" aria-label="Edit dart" disabled={!m.darts.length} onClick={() => setSheet('edit')}><Icon n="edit" /></button>
+          <button className="key" aria-label="Redo" disabled={!m.redo.length} onClick={() => run(() => A.redo(id))}><Icon n="redo" /></button>
+          {cfg.showTarget && <button className={'key target' + (m.target ? ' on' : '')} aria-pressed={!!m.target} disabled={!direct} onClick={() => run(() => A.setTarget(id, m.target ? undefined : hint && routes(st.rest[s], 1, m.rules.out).some(r => r[0] === hint) ? hint : direct))}><small>Aimed at</small>{direct ? label(m.target ?? direct) : '–'}</button>}
+        </div>
+        {board ? <Board onPick={act} mark={hint} /> : KEYS.map(row => <div key={row[0]}>{row.map(n => { const f = fieldOf(n); return <button key={n} className={'key' + (hint && f === hint ? ' hint' : '')} disabled={!f} onClick={() => act(f!)}>{face(n)}</button> })}</div>)}
+        <div className="last"><button className={'key' + (hint === 'M' ? ' hint' : '')} aria-label="0, miss" onClick={() => act('M')}>0</button>
+          {!board && ([['D', 'Double'], ['T', 'Treble']] as const).map(([k, l]) => <button key={k} aria-pressed={m.mult === k} className={'key mult ' + k + (hint && hint !== 'M' && hint[0] === k && m.mult !== k ? ' hint' : '')} onClick={() => run(() => A.setMult(id, k))}>{l}</button>)}
+          <button className="key undo" aria-label="Back, undo the last dart" onClick={undo} disabled={!m.darts.length}>Back</button></div>
       </div>
-      <p className={'turn' + (fresh ? ' switch' : '')}>{saveError ? 'Couldn’t save. Retry or export your data.' : fresh ? `Switch to ${m.sides[s].name}` : `Round ${round} · ${m.sides[s].name} to throw`}</p>
-      {board ? <><Board onPick={act} mark={hint} /><div className="keys"><div>{key('M', 'Miss')}<button className="key undo" onClick={undo} disabled={!m.darts.length}><Icon n="undo" />Undo</button></div></div></>
-        : <div className="keys">
-          <div role="radiogroup" aria-label="Multiplier">{([['S', 'Single'], ['D', 'Double'], ['T', 'Treble']] as const).map(([k, l]) => <button key={k} role="radio" aria-checked={m.mult === k} className={'key mult' + (hint && k !== 'S' && isField(hint) && hint[0] === k && hint !== 'DB' && m.mult !== k ? ' hint' : '')} onClick={() => run(() => A.setMult(id, k))}>{l}</button>)}</div>
-          {KEYS.map(row => <div key={row[0]}>{row.map(n => <button key={n} className={'key' + (hint && hint.slice(1) === String(n) && (hint[0] === 'S' || m.mult === hint[0]) ? ' hint' : '')} onClick={() => press(n)}>{m.mult === 'S' ? '' : <small>{m.mult}</small>}{n}</button>)}</div>)}
-          <div>{key('SB', '25')}{key('DB', 'Bull')}{key('M', 'Miss')}<button className="key undo" onClick={undo} disabled={!m.darts.length}><Icon n="undo" />Undo</button></div>
-        </div>}
     </section>
     <aside className="live"><h2>{cfg.scope === 'leg' ? 'This leg' : 'This match'}</h2><Compare m={m} leg={cfg.scope === 'leg' ? leg?.index ?? 0 : undefined} /></aside>
     {(waiting || st.over) && !sheet && <LegDialog m={m} st={st} onUndo={undo} />}
@@ -150,7 +153,7 @@ function LegDialog({ m, st, onUndo }: { m: MatchDoc; st: MatchState; onUndo: () 
   const names = useStore(s => s.matches), impact = st.over && m.corrects ? A.correctionImpact(m) : []
   const next = async () => { hush(); await run(() => A.nextLeg(m.id)); const n = replay(m.rules, m.starter, m.darts); call.leg((m.rules.setsToWin > 1 ? n.setLegs[0] + n.setLegs[1] : n.legs.length) + 1, called(m, n.toThrow), n.toThrow) }
   const finish = async () => { setBusy(true); const ok = await run(() => A.confirmMatch(m.id)); if (ok) go('match/' + (m.corrects ?? m.id), true); else setBusy(false) }
-  const score = m.rules.setsToWin > 1 ? st.setsWon : st.legsWon
+  const score = m.rules.setsToWin > 1 ? st.over || setEnd ? st.setsWon : st.setLegs : st.legsWon
   return <Dialog title={st.over ? (st.winner === 'draw' ? 'Match drawn' : `${m.sides[st.winner as Side].name} wins the match`) : `${m.sides[w].name} wins the ${setEnd ? 'set' : 'leg'}`}
     actions={<><button onClick={onUndo}><Icon n="undo" />Undo</button>{st.over ? <button className="primary" disabled={busy} autoFocus onClick={finish}>Confirm result</button> : <button className="primary" autoFocus onClick={next}>{setEnd ? 'Next set' : 'Next leg'}</button>}</>}>
     <p className="bigscore">{score[0]}<i>:</i>{score[1]}</p>

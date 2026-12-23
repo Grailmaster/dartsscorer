@@ -33,5 +33,7 @@ function App() {
   return <><main>{readOnly && <p className="banner">Open in another tab. Read only.</p>}{waiting && <p className="banner">A new version is ready. <button onClick={() => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload()); waiting?.postMessage('activate') }}>Restart app</button></p>}{view}</main>
     <nav aria-label="Main">{NAV.map(([k, l, i]) => <button key={k} aria-current={at === k ? 'page' : undefined} onClick={() => go(k)}><Icon n={i} /><span>{l}</span></button>)}</nav><Overlays /></>
 }
+// On Android the system bar must never cover our keys, so there the browser keeps the page above it.
+if (/Android/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width,initial-scale=1')
 load().then(() => { void requestPersistence(); createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>) })
   .catch(e => { document.getElementById('root')!.textContent = `Dartsscorer could not open its storage: ${e?.message ?? e}. Private browsing blocks it; open the app in a normal window.` })

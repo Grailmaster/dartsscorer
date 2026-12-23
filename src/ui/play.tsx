@@ -7,9 +7,9 @@ import { legRecords } from '../domain/stats'
 import type { Competition, Fixture, MatchDoc } from '../domain/types'
 import type { Side } from '../domain/x01'
 import { label } from '../domain/x01'
-import { Avatar, Choice, Dialog, Empty, Icon, Page, Toggle, confirm, date, go, num, run, signed } from './common'
+import { Avatar, Dialog, Empty, Icon, Page, Toggle, confirm, date, go, num, run, signed } from './common'
 import { facts, PlayerPicker } from './picker'
-import { RulesForm } from './rules'
+import { RulesRows } from './rules'
 import { useDerived } from './derived'
 import { Compare } from './scorer'
 import { Arch } from './board'
@@ -56,11 +56,13 @@ export function NewGame({ preset }: { preset?: [string, string, number] }) {
   const begin = () => { if (live) { void clash(live); return } void start(starter === 'random' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1) as Side : starter === 'second' ? 1 : 0) }
   const full = ids[0] && ids[1]
   return <Page title="New Game">
-    <div className="pair">{[0, 1].map(i => { const p = players.find(p => p.id === ids[i]); return <button key={i} className={'pick' + (p ? '' : ' none')} onClick={() => setSlot(i)}>{p ? <><Avatar p={p} size={64} /><b>{p.name}</b><small>{facts(p)}</small></> : <><Icon n="plus" /><b>Add Player</b></>}</button> })}</div>
-    <Choice label="First throw" value={starter} options={[['random', 'Random'], ['first', players.find(p => p.id === ids[0])?.name ?? 'First'], ['second', players.find(p => p.id === ids[1])?.name ?? 'Second']]} onChange={setStarter} />
-    <RulesForm r={rules} onChange={setRules} />
-    <Toggle label="Rated" hint={`Counts for Elo in ${poolOf(rules)}`} value={rated} onChange={setRated} />
-    <div className="dock"><button onClick={() => setBull(true)} disabled={!full}>Bull-up</button><button className="primary grow" disabled={!full} onClick={begin}>{full ? 'Start Game' : 'Add a second player'}</button></div>
+    <div className="card sheet"><div className="line"><span>Player</span><label className="check"><input type="checkbox" checked={starter === 'random'} onChange={e => setStarter(e.target.checked ? 'random' : 'first')} />Random order</label></div>
+      {ids.map((id, i) => { const p = players.find(p => p.id === id); return p && <div key={i} className="line player"><button className="grow" aria-label={`Change ${p.name}`} onClick={() => setSlot(i)}><Avatar p={p} size={40} /><span className="grow"><b>{p.name}</b><small>{facts(p)}</small></span></button>
+        {starter !== 'random' && <button className={'first' + ((starter === 'first' ? 0 : 1) === i ? ' on' : '')} aria-pressed={(starter === 'first' ? 0 : 1) === i} onClick={() => setStarter(i ? 'second' : 'first')}>Starts</button>}
+        <button className="icon" aria-label={`Remove ${p.name}`} onClick={() => setIds(x => x.map((v, j) => j === i ? undefined : v))}><Icon n="close" /></button></div> })}
+      {!full && <button onClick={() => setSlot(ids[0] ? 1 : 0)}>Add player</button>}</div>
+    <div className="card sheet"><RulesRows r={rules} onChange={setRules}><Toggle label="Rated" hint={`Counts for Elo in ${poolOf(rules)}`} value={rated} onChange={setRated} /></RulesRows></div>
+    <div className="dock"><button onClick={() => setBull(true)} disabled={!full}>Bull-up</button><button className="primary grow" disabled={!full} onClick={begin}>{full ? 'Start Game' : ids[0] || ids[1] ? 'Add a second player' : 'Add two players'}</button></div>
     {slot !== null && <Dialog title="Choose a dart set" onClose={() => setSlot(null)}><PlayerPicker selected={[]} exclude={ids.filter((_, i) => i !== slot).filter(Boolean) as string[]} onToggle={id => { setIds(x => x.map((v, i) => i === slot ? id : v)); setSlot(null) }} /></Dialog>}
     {bull && <Dialog title="Who won the bull-up?" onClose={() => setBull(false)} actions={<>{([0, 1] as const).map(i => <button key={i} className="primary grow" onClick={() => { setBull(false); if (live) void clash(live); else void start(i) }}>{players.find(p => p.id === ids[i])?.name}</button>)}</>}><p>The winner throws first in the opening leg.</p></Dialog>}
   </Page>

@@ -14,15 +14,15 @@ export function ScoreboardSettings() {
   const s = useStore(x => x.settings), [, tick] = useState(0)
   useEffect(() => { const f = () => tick(n => n + 1); if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', f); return () => { if ('speechSynthesis' in window) speechSynthesis.removeEventListener?.('voiceschanged', f) } }, [])
   const t = (k: keyof Cfg, l: string, hint?: string) => <Toggle label={l} hint={hint} value={!!s[k]} onChange={v => save({ [k]: v })} />
-  return <div className="form">
-    <h3>Checkout</h3>{t('showCheckout', 'Show checkout suggestions')}{t('showTarget', 'Show target shortcut', 'Records misses at a double with one tap')}{t('showDrift', 'Show drift before the throw', 'For sets that tend to go left or right')}
-    <h3>Audio</h3>{t('effects', 'Sound effects')}
+  return <div className="form groups">
+    <section className="card"><h3>Checkout</h3>{t('showCheckout', 'Show checkout suggestions')}{t('showTarget', 'Show target shortcut', 'Records misses at a double with one tap')}{t('showDrift', 'Show drift before the throw', 'For sets that tend to go left or right')}</section>
+    <section className="card"><h3>Audio</h3>{t('effects', 'Sound effects')}
     <Choice label="Caller" value={s.caller} options={[['off', 'Off'], ['scores', 'Scores only'], ['full', 'Full match'], ['arena', 'Arena']]} onChange={v => save({ caller: v })} />
     {s.caller !== 'off' && <>{t('names', 'Player names')}{t('checkoutCalls', 'Checkout calls')}{t('crowd', 'Crowd')}
       <Field label="Voice" hint="English voices installed on this device"><select value={s.voice} onChange={e => save({ voice: e.target.value })}><option value="">Best British voice</option>{voices().map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)}</select></Field>
-      <Field label="Volume"><input type="range" min={0.1} max={1} step={0.1} value={s.volume} onChange={e => save({ volume: +e.target.value })} /></Field><button onClick={() => { call.score(180); if (!voices().length) toast('No English voice found on this device.') }}>Test caller</button></>}
-    <h3>Visual</h3>{t('showStats', 'Show statistics')}<Choice label="Statistics scope" value={s.scope} options={[['leg', 'Current leg'], ['match', 'Whole match']]} onChange={v => save({ scope: v })} />{t('animations', 'Animations')}
-    <h3>Device</h3>{t('vibration', 'Vibration feedback')}{'wakeLock' in navigator ? t('awake', 'Keep screen awake') : <p className="muted">Keep screen awake: unavailable on this device.</p>}
+      <Field label="Volume"><input type="range" min={0.1} max={1} step={0.1} value={s.volume} onChange={e => save({ volume: +e.target.value })} /></Field><button onClick={() => { call.score(180); if (!voices().length) toast('No English voice found on this device.') }}>Test caller</button></>}</section>
+    <section className="card"><h3>Visual</h3>{t('showStats', 'Show statistics')}<Choice label="Statistics scope" value={s.scope} options={[['leg', 'Current leg'], ['match', 'Whole match']]} onChange={v => save({ scope: v })} />{t('animations', 'Animations')}</section>
+    <section className="card"><h3>Device</h3>{t('vibration', 'Vibration feedback')}{'wakeLock' in navigator ? t('awake', 'Keep screen awake') : <p className="muted">Keep screen awake: unavailable on this device.</p>}</section>
   </div>
 }
 function Routes() {
