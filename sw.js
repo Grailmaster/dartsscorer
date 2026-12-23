@@ -1,4 +1,4 @@
-const V='dartsscorer-cfbd97aa06f3',F=["./","assets/index-CMyFr2nI.js","assets/index-aJCL-F0r.css","assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2","assets/inter-latin-wght-normal-B-_oQOMI.woff2","manifest.webmanifest","icon.svg","icon-192.png","icon-512.png"]
+const V='dartsscorer-8a9729f39c9b',F=["./","assets/index-DglwRX7O.css","assets/index-Dz46U-RT.js","assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2","assets/inter-latin-wght-normal-B-_oQOMI.woff2","manifest.webmanifest","icon.svg","icon-192.png","icon-512.png"]
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'}))))))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('dartsscorer-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())))
 self.addEventListener('message',e=>{if(e.data==='activate')self.skipWaiting()})
