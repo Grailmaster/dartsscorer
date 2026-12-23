@@ -50,9 +50,6 @@ export const doublesHit = (a: Agg) => ratio(a.hits, a.tries)
 const share = (a: Agg, test: (f: Field) => boolean) => ratio(Object.entries(a.fields).reduce((s, [f, n]) => s + (test(f) ? n : 0), 0), a.darts)
 export const trebleRate = (a: Agg) => share(a, isTreble)
 export const rate2019 = (a: Agg) => share(a, f => /^[SDT](19|20)$/.test(f))
-/** Share of the first nine darts of each leg in one number. 5 and 1 show drift left and right of 20, without darts at double 1. */
-export const numberRate = (a: Agg, n: number) => { const all = Object.entries(a.scoringFields); return ratio(all.reduce((s, [f, c]) => s + (f.slice(1) === String(n) ? c : 0), 0), all.reduce((s, [, c]) => s + c, 0)) }
-
 const cache = new WeakMap<MatchDoc, [Agg, Agg]>()
 /** Statistics for both sides of one match. Live matches count only completed visits. */
 export function matchStats(m: MatchDoc, onlyLeg?: number): [Agg, Agg] {

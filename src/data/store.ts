@@ -12,12 +12,13 @@ export interface Settings {
   awake: boolean; favourites: Record<string, string>; minutesPerLeg: number
   /** Scoring darts of a set that count towards TOP. */
   topWindow: number
+  showDrift: boolean
   lastRules: Rules; lastRated: boolean; lastPlayers: string[]
 }
 export const DEFAULTS: Settings = {
   showCheckout: true, showTarget: true, animations: true, vibration: true, showStats: true, scope: 'leg',
   effects: true, caller: 'full', names: true, checkoutCalls: true, crowd: true, volume: 0.9, voice: '',
-  awake: true, favourites: {}, minutesPerLeg: 3, topWindow: 2000,
+  awake: true, favourites: {}, minutesPerLeg: 3, topWindow: 2000, showDrift: true,
   lastRules: { start: 501, in: 'straight', out: 'double', legsToWin: 1, setsToWin: 1 }, lastRated: true, lastPlayers: [],
 }
 /** Identity of this data set, used to compare archives from different devices. */

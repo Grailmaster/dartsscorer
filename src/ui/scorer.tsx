@@ -5,7 +5,9 @@ import { describe, editDart, replay, type Leg, type MatchState, type Visit } fro
 import { advise, canFinish, routes } from '../domain/checkout'
 import { isField, label, parseField, points, type Field, type Side } from '../domain/x01'
 import { avg3, doublesHit, first9, matchStats } from '../domain/stats'
+import { SCORING_ABOVE } from '../domain/rating'
 import type { MatchDoc } from '../domain/types'
+import { driftLabel, useDerived } from './derived'
 import { Dialog, Icon, back, confirm, go, num, pct, run, toast, Field as Labelled } from './common'
 import { Board } from './board'
 import { ScoreboardSettings } from './settings'
@@ -41,6 +43,7 @@ function useWakeLock(on: boolean) {
 }
 
 export function Scorer({ id }: { id: string }) {
+  const d = useDerived()
   const m = useStore(s => s.matches.find(x => x.id === id)), cfg = useStore(s => s.settings), saveError = useStore(s => s.saveError)
   const [sheet, setSheet] = useState<'settings' | 'edit' | null>(null), [board, setBoard] = useState(false), [typed, setTyped] = useState('')
   const [flash, setFlash] = useState(0)
@@ -82,6 +85,7 @@ export function Scorer({ id }: { id: string }) {
   const advice = st.opened[s] || m.rules.in === 'straight' ? advise(st.rest[s], st.dartsLeft, m.rules.out, cfg.favourites) : null
   const hint = cfg.showCheckout && advice ? advice.route[0] : undefined
   const direct = routes(st.rest[s], 1, m.rules.out)[0]?.[0]
+  const lean = d.drift.get(m.sides[s].playerId)?.side, drift = cfg.showDrift && lean !== 'centre' && st.rest[s] > SCORING_ABOVE && !waiting && !st.over ? lean : null
   const visits = current?.visits ?? [], round = Math.floor((visits.length - (st.visit ? 1 : 0)) / 2) + 1
   const fresh = !st.visit && visits.length > 0
   const press = (n: number) => act((m.mult === 'S' ? 'S' : m.mult) + n)
@@ -110,7 +114,7 @@ export function Scorer({ id }: { id: string }) {
     </section>
     <section className="entry">
       <div className="advice">
-        <div className="route" aria-live="polite">{typed ? <><small>Typed</small><b>{typed}</b></> : cfg.showCheckout && advice ? <><small>{advice.kind === 'checkout' ? 'Checkout' : `Set up ${advice.leaves}`}</small><b>{advice.route.map(label).join('  ')}</b>{advice.alternatives[0] && <small className="alt">or {advice.alternatives.slice(0, 2).map(r => r.map(label).join(' ')).join(' · ')}</small>}</> : null}</div>
+        <div className="route" aria-live="polite">{typed ? <><small>Typed</small><b>{typed}</b></> : cfg.showCheckout && advice ? <><small>{advice.kind === 'checkout' ? 'Checkout' : `Set up ${advice.leaves}`}</small><b>{advice.route.map(label).join('  ')}</b>{advice.alternatives[0] && <small className="alt">or {advice.alternatives.slice(0, 2).map(r => r.map(label).join(' ')).join(' · ')}</small>}</> : drift ? <><small>{driftLabel(d.drift.get(m.sides[s].playerId))}</small><b className="aim">Aim slightly {drift === 'right' ? 'left' : 'right'}</b></> : null}</div>
         {cfg.showTarget && direct && <button className={'chip' + (m.target ? ' on' : '')} aria-pressed={!!m.target} onClick={() => run(() => A.setTarget(id, m.target ? undefined : hint && routes(st.rest[s], 1, m.rules.out).some(r => r[0] === hint) ? hint : direct))}>Aimed at {label(m.target ?? direct)}</button>}
         <button className="icon" aria-label="Edit dart" disabled={!m.darts.length} onClick={() => setSheet('edit')}><Icon n="edit" /></button>
         <button className="icon" aria-label="Redo" disabled={!m.redo.length} onClick={() => run(() => A.redo(id))}><Icon n="redo" /></button>

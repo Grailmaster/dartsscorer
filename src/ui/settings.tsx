@@ -15,7 +15,7 @@ export function ScoreboardSettings() {
   useEffect(() => { const f = () => tick(n => n + 1); if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', f); return () => { if ('speechSynthesis' in window) speechSynthesis.removeEventListener?.('voiceschanged', f) } }, [])
   const t = (k: keyof Cfg, l: string, hint?: string) => <Toggle label={l} hint={hint} value={!!s[k]} onChange={v => save({ [k]: v })} />
   return <div className="form">
-    <h3>Checkout</h3>{t('showCheckout', 'Show checkout suggestions')}{t('showTarget', 'Show target shortcut', 'Records misses at a double with one tap')}
+    <h3>Checkout</h3>{t('showCheckout', 'Show checkout suggestions')}{t('showTarget', 'Show target shortcut', 'Records misses at a double with one tap')}{t('showDrift', 'Show drift before the throw', 'For sets that tend to go left or right')}
     <h3>Audio</h3>{t('effects', 'Sound effects')}
     <Choice label="Caller" value={s.caller} options={[['off', 'Off'], ['scores', 'Scores only'], ['full', 'Full match'], ['arena', 'Arena']]} onChange={v => save({ caller: v })} />
     {s.caller !== 'off' && <>{t('names', 'Player names')}{t('checkoutCalls', 'Checkout calls')}{t('crowd', 'Crowd')}

@@ -26,6 +26,7 @@ Publish the contents of `dist/` on any HTTPS address. Moving to another address 
 - Leagues can have two or three divisions as well as four or more.
 - Double-out suggestions follow a common checkout chart first, then the sorting rule in FIN-01.
 - TOP replaces the 80th percentile of TOP-02: points per visit in all visits that start above 170, last 2,000 scoring darts, corrected for the form of the day, with a ± range. See `topTable` in `src/domain/rating.ts`.
+- Drift compares 5 and 7 (left) with 1 and 3 (right) in visits above 170, over the same last darts as TOP. It is not part of any strength value.
 - The estimated start Elo combines the first 9 average with a mild weight for the 20/19 rate when the list has both. Importing again refreshes it for sets that have not played yet.
 - Cups can use a different number of legs in each round.
 - Photos are stored at 900 pixels. The original file is not kept.

@@ -6,17 +6,18 @@ import { norm, uid } from '../domain/util'
 import { readXlsx, writeXlsx, XLSX_MIME, type Sheet } from '../data/xlsx'
 import { guess, guessCols, imported, legacyFacts, plan, unused, TARGETS, TEMPLATE, type Mapping, type RankBy, type Target } from '../data/importList'
 import { Avatar, Choice, Dialog, Empty, Field, Icon, Page, Tabs, confirm, date, download, go, num, pct, run, signed, toast } from './common'
-import { topNote, useDerived } from './derived'
+import { driftLabel, topNote, useDerived } from './derived'
 import { facts } from './picker'
 import { MatchRow } from './play'
-import { avg3, doublesHit, empty, first9, numberRate, rate2019, streak, trebleRate } from '../domain/stats'
+import { avg3, doublesHit, empty, first9, rate2019, streak, trebleRate } from '../domain/stats'
+import type { Drift } from '../domain/drift'
 import { LineChart } from './chart'
 
 export function Players() {
   const players = useStore(s => s.players), d = useDerived()
-  const [tab, setTab] = useState<'active' | 'inactive' | 'all'>('active'), [q, setQ] = useState(''), [sort, setSort] = useState<'elo' | 'top' | 'name' | 'brand' | 'new'>('elo'), [grid, setGrid] = useState(false)
+  const [tab, setTab] = useState<'active' | 'inactive' | 'all'>('active'), [q, setQ] = useState(''), [sort, setSort] = useState<'elo' | 'top' | 'drift' | 'name' | 'brand' | 'new'>('elo'), [grid, setGrid] = useState(false)
   const list = useMemo(() => {
-    const v = (p: Player) => sort === 'elo' ? -(d.elo.rating.get(p.id) ?? 0) : sort === 'top' ? -(d.top.now.get(p.id)?.value ?? -1) : sort === 'new' ? -(p.year ?? 0) : 0
+    const v = (p: Player) => sort === 'elo' ? -(d.elo.rating.get(p.id) ?? 0) : sort === 'top' ? -(d.top.now.get(p.id)?.value ?? -1) : sort === 'drift' ? (x => x ? x.left - x.right : 0)(d.drift.get(p.id)) : sort === 'new' ? -(p.year ?? 0) : 0
     return players.filter(p => (tab === 'all' || p.active === (tab === 'active')) && (!q || norm([p.name, p.brand, p.model, p.shaft, p.flight, p.notes].join(' ')).includes(norm(q)))).sort((a, b) => v(a) - v(b) || (sort === 'brand' ? (a.brand ?? '~').localeCompare(b.brand ?? '~') : 0) || a.name.localeCompare(b.name))
   }, [players, tab, q, sort, d])
   const paid = list.reduce((n, p) => n + (p.price ?? 0), 0), brands = new Set(list.map(p => p.brand).filter(Boolean)).size
@@ -24,11 +25,11 @@ export function Players() {
     {players.length ? <>
       <Tabs label="Status" value={tab} options={[['active', `Active ${players.filter(p => p.active).length}`], ['inactive', `Inactive ${players.filter(p => !p.active).length}`], ['all', `All ${players.length}`]]} onChange={setTab} />
       <div className="tools"><label className="search"><Icon n="search" /><input type="search" placeholder="Search sets" value={q} onChange={e => setQ(e.target.value)} aria-label="Search sets" /></label>
-        <select aria-label="Sort by" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="elo">Elo</option><option value="top">TOP</option><option value="name">Name</option><option value="brand">Brand</option><option value="new">Newest year</option></select>
+        <select aria-label="Sort by" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="elo">Elo</option><option value="top">TOP</option><option value="drift">Drift, right to left</option><option value="name">Name</option><option value="brand">Brand</option><option value="new">Newest year</option></select>
         <button aria-pressed={grid} onClick={() => setGrid(!grid)}>{grid ? 'List' : 'Photos'}</button></div>
       <p className="muted">{list.length} sets · {brands} brands{paid ? ` · €${Math.round(paid).toLocaleString('en-GB')} paid` : ''}</p>
       {grid ? <div className="gallery">{list.map(p => <button key={p.id} onClick={() => go('player/' + p.id)}><Avatar p={p} size={104} /><b>{p.name}</b><small>{p.brand}</small></button>)}</div>
-        : <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (p.active ? '' : ' off')} onClick={() => go('player/' + p.id)}><Avatar p={p} /><span className="grow"><b>{p.name}{p.favourite && ' ★'}</b><small>{facts(p)}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>TOP {num(d.top.now.get(p.id)?.value, 1)}</small></span></button></li>)}</ul>}
+        : <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (p.active ? '' : ' off')} onClick={() => go('player/' + p.id)}><Avatar p={p} /><span className="grow"><b>{p.name}{p.favourite && ' ★'}</b><small>{[facts(p), driftLabel(d.drift.get(p.id))].filter(Boolean).join(' · ')}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>{sort === 'drift' ? driftFigure(d.drift.get(p.id)) : `TOP ${num(d.top.now.get(p.id)?.value, 1)}`}</small></span></button></li>)}</ul>}
       {!list.length && <Empty>No set matches.</Empty>}
     </> : <Empty action={<button className="primary" onClick={() => go('import')}>Import Excel</button>}>Your collection is empty. Import your list or add a set by hand.</Empty>}
   </Page>
@@ -51,8 +52,9 @@ export function PlayerDetail({ id }: { id: string }) {
       <div><small>Doubles</small><b>{pct(doublesHit(a), 0)}</b><small>{a.tries ? `${a.hits} of ${a.tries}` : 'No attempts yet'}</small></div>
       <div><small>Won</small><b>{pct(a.played ? a.won / a.played : null, 0)}</b><small>{a.won}–{a.lost}{a.drawn ? `–${a.drawn}` : ''} · streak {streak(a.form).current}</small></div></div>
     {hist.length > 1 && <LineChart title="Elo" series={[{ name: p.name, points: [{ t: p.createdAt, v: p.startElo, note: 'Start' }, ...hist.map(h => ({ t: h.t, v: h.after, note: `v ${d.byId.get(h.opponent)?.name} ${signed(h.delta, 1)}` }))] }]} digits={0} />}
-    {a.played > 0 && <><section><h2>Performance</h2><dl className="facts">{([['3-dart average', num(avg3(a))], ['First 9', num(first9(a))], ['Doubles hit', pct(doublesHit(a))], ['Treble rate', pct(trebleRate(a))], ['20/19 rate', pct(rate2019(a))], ['5s left · 1s right', `${pct(numberRate(a, 5))} · ${pct(numberRate(a, 1))}`], ['180s', a.over[6]], ['High finish', a.highOut || '—'], ['Best leg', a.fewest ? `${a.fewest} darts` : '—']] as const).map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl><button className="link" onClick={() => go('stats/overview/' + id)}>All statistics<Icon n="arrow" /></button></section>
+    {a.played > 0 && <><section><h2>Performance</h2><dl className="facts">{([['3-dart average', num(avg3(a))], ['First 9', num(first9(a))], ['Doubles hit', pct(doublesHit(a))], ['Treble rate', pct(trebleRate(a))], ['20/19 rate', pct(rate2019(a))], ['180s', a.over[6]], ['High finish', a.highOut || '—'], ['Best leg', a.fewest ? `${a.fewest} darts` : '—']] as const).map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl><button className="link" onClick={() => go('stats/overview/' + id)}>All statistics<Icon n="arrow" /></button></section>
       <section><h2>Matches</h2><ul className="list">{ms.slice(-5).reverse().map(m => <li key={m.id}><MatchRow m={m} /></li>)}</ul></section></>}
+    {d.drift.has(id) && <DriftSection x={d.drift.get(id)!} />}
     {p.legacy && <section><h2>Before this app</h2><dl className="facts">{legacyFacts(p.legacy).map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl></section>}
     <section><h2>Set-up</h2><dl className="facts">{FACTS.filter(([k]) => p[k] !== undefined && p[k] !== '').map(([k, l]) => <div key={k}><dt>{l}</dt><dd>{String(p[k])}</dd></div>)}</dl>{p.notes && <p>{p.notes}</p>}
       {p.setups.length > 1 && <ul className="plain">{[...p.setups].reverse().map(s => <li key={s.version}><b>Version {s.version}</b> from {date(Date.parse(s.validFrom))}: {[s.weightG && `${s.weightG} g`, s.shaft, s.flight, s.point].filter(Boolean).join(' · ') || 'no details'}</li>)}</ul>}</section>
@@ -101,6 +103,15 @@ export function PlayerForm({ id }: { id?: string }) {
     </div>
     <div className="dock"><button className="primary grow" onClick={save}>Save</button></div>
   </Page>
+}
+
+const driftFigure = (x?: Drift) => x ? `${x.right >= x.left ? 'Right' : 'Left'} +${pct(Math.abs(x.right - x.left))}` : '—'
+function DriftSection({ x }: { x: Drift }) {
+  const list = x.source === 'list', max = Math.max(x.left, x.right, 0.01), aim = x.side === 'right' ? 'left' : 'right'
+  const row = (name: string, [l, r]: [number, number]) => l + r > 0 && <p className="muted">Beside {name}: {l} left, {r} right</p>
+  return <section><h2>Drift</h2><p>{x.side === 'centre' ? <b>No clear drift. Aim straight.</b> : x.side ? <><b>{driftLabel(x)}.</b> Aim slightly {aim}.</> : <b>Not clear yet.</b>}</p>
+    <div className="drift" role="img" aria-label={`Left ${pct(x.left)}, right ${pct(x.right)}`}><b>{pct(x.left)}</b><i><u style={{ width: `${(100 * x.left) / max}%` }} /></i><i><u style={{ width: `${(100 * x.right) / max}%` }} /></i><b>{pct(x.right)}</b><small>Left</small><small>Right</small></div>
+    {list ? <p className="muted">From the 5s and 1s in your list. The 1s there include darts at double 1.</p> : <>{row('20 (5 and 1)', x.at20)}{row('19 (7 and 3)', x.at19)}<p className="muted">Share of {x.darts.toLocaleString('en-GB')} scoring darts, without darts at doubles.</p></>}</section>
 }
 
 export function ImportPlayers() {

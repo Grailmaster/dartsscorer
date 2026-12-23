@@ -114,3 +114,4 @@ dialog header { display: flex; align-items: center; justify-content: space-betwe
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 details > summary.item { color: inherit; font-weight: 450 }
 .tiles.four { grid-template-columns: repeat(2, 1fr); row-gap: 14px } .tiles.four > div:nth-child(3) { border-left: 0 } @media (min-width: 720px) { .tiles.four { grid-template-columns: repeat(4, 1fr) } .tiles.four > div:nth-child(3) { border-left: 1px solid var(--line) } }
+.drift { display: grid; grid-template-columns: auto 1fr 1fr auto; gap: 4px 8px; align-items: center; margin: 10px 0 } .drift i { height: 10px; background: var(--raise); border-radius: 5px; display: flex } .drift i:nth-of-type(1) { justify-content: flex-end } .drift u { background: var(--mint); border-radius: 5px } .drift small { grid-column: span 2; color: var(--dim) } .drift small:last-child { text-align: right }
