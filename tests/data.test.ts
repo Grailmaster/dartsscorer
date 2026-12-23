@@ -4,7 +4,8 @@ import * as S from '../src/data/store'
 import * as A from '../src/data/actions'
 import { readXlsx, writeXlsx } from '../src/data/xlsx'
 import { fromSheets, toSheets } from '../src/data/archive'
-import { guess, plan, TEMPLATE } from '../src/data/importList'
+import type { Sheet } from '../src/data/xlsx'
+import { guess, plan, TEMPLATE, unused } from '../src/data/importList'
 import { createCompetition, allFixtures } from '../src/domain/competition'
 import { replay } from '../src/domain/match'
 import { eloTable } from '../src/domain/rating'
@@ -62,6 +63,9 @@ D('player list', () => {
     const s = readXlsx(writeXlsx([TEMPLATE])), g = guess(s), one = plan(s[0], g, 'seedRank', [], 0)
     expect(one.map(r => [r.name, Math.round(r.player!.startElo), r.player!.active])).toEqual([['Falcon 23g', 1530, true], ['Nova 24g', 1500, true], ['Orion 22g', 1350, false]])
     expect(plan(s[0], g, 'seedRank', one.map(r => r.player!), 0).map(r => r.status)).toEqual(['update', 'update', 'update'])
+    const own: Sheet = { name: 'S', rows: [['Player Name', 'First 9Avg', 'No.1', 'No. 5', 'Min', 'Triple Rate', 'Colour'], ['A', 60, 12, 15, 18, 13.1, 'red'], ['B', 60, 16, 14, 21, 12, 'blue'], ['C', 50, 16, null, null, null, null], ['D', null, null, null, null, null, null]] }, og = guess([own]), first = plan(own, og, 'combined', [], 0)
+    expect(first.map(r => Math.round(r.player!.startElo))).toEqual([1650, 1500, 1350, 1500]); expect(first[0].player!.legacy).toEqual({ first9: 60, ones: 12, fives: 15, fewest: 18, treble: 13.1 }); expect(unused(own, og)).toEqual(['Colour'])
+    const kept = first.map(r => ({ ...r.player!, startElo: 1400 })); expect(plan(own, og, 'combined', kept, 0, new Set([kept[0].id])).map(r => Math.round(r.player!.startElo))).toEqual([1400, 1500, 1350, 1400])
     const dup = { ...s[0], rows: [...s[0].rows, ['falcon 23G'], [null, 'Target']] }; expect(plan(dup, g, 'none', [], 0).slice(3).map(r => r.message)).toEqual(['Players, row 5: same name as row 2', 'Players, row 6: no player name'])
   })
 })

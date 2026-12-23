@@ -3,7 +3,7 @@ import type { Field, Side } from './x01'
 
 export interface Setup { version: number; validFrom: string; model?: string; weightG?: number; shaft?: string; flight?: string; point?: string }
 /** Figures brought in from an earlier spreadsheet. Shown for reference, never mixed with app statistics. */
-export interface Legacy { first9?: number; average?: number; darts?: number; n180?: number; treble?: number; hit2019?: number; score?: number }
+export interface Legacy { first9?: number; average?: number; darts?: number; n180?: number; treble?: number; hit2019?: number; score?: number; ones?: number; fives?: number; fewest?: number; league?: string; settled?: string }
 /** One dart set. */
 export interface Player {
   id: string; name: string; active: boolean; startElo: number; eloSource: 'entered' | 'estimated'

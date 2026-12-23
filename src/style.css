@@ -112,3 +112,4 @@ dialog header { display: flex; align-items: center; justify-content: space-betwe
 @media (min-width: 1200px) { .scorer { grid-template-columns: 1fr minmax(340px, 400px) 250px; gap: 12px 20px } .live { display: block; align-self: end } .live h2 { text-align: center } }
 @media (max-width: 839px) and (max-height: 700px) { .side { min-height: 78px } .rest { font-size: 48px } .key { height: 48px } .keys, .keys > div { gap: 5px } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+details > summary.item { color: inherit; font-weight: 450 }
