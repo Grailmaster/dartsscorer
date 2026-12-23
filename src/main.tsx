@@ -11,6 +11,7 @@ import { Stats } from './ui/stats'
 import { Settings } from './ui/settings'
 import { Connect } from './ui/sync'
 import { startSync } from './data/sync'
+import { primeVoices } from './ui/caller'
 import { Scorer } from './ui/scorer'
 
 let waiting: ServiceWorker | null = null, notify = () => {}
@@ -37,5 +38,6 @@ function App() {
 }
 // On Android the system bar must never cover our keys, so there the browser keeps the page above it.
 if (/Android/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width,initial-scale=1')
+primeVoices()
 load().then(() => { void requestPersistence(); void startSync(); createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>) })
   .catch(e => { document.getElementById('root')!.textContent = `Dartsscorer could not open its storage: ${e?.message ?? e}. Private browsing blocks it; open the app in a normal window.` })

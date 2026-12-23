@@ -11,14 +11,30 @@ export const ordinal = (n: number) => ['first', 'second', 'third', 'fourth', 'fi
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 export function voices(): SpeechSynthesisVoice[] { return 'speechSynthesis' in window ? speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('en')) : [] }
-function voice(): SpeechSynthesisVoice | undefined {
-  const list = voices(), wanted = get().settings.voice
-  const score = (v: SpeechSynthesisVoice) => (/GB/i.test(v.lang) ? 4 : 0) + (/male|daniel|arthur|george|ryan|oliver|rishi/i.test(v.name) && !/female/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0)
-  return list.find(v => v.voiceURI === wanted) ?? [...list].sort((a, b) => score(b) - score(a))[0]
+/** British men first, in a fixed order, so that every browser on one device settles on the same voice. */
+const MEN = ['daniel', 'oliver', 'arthur', 'jamie', 'ryan', 'george', 'thomas', 'male']
+const WOMEN = /\b(female|kate|serena|martha|stephanie|fiona|moira|samantha|karen|tessa|hazel|susan|libby|sonia|victoria|zira|catherine|nicky|allison|ava|joelle|zoe)\b/i
+export function bestVoice<V extends { name: string; lang: string; localService: boolean }>(list: V[]): V | undefined {
+  const score = (v: V) => {
+    const name = v.name.toLowerCase(), man = MEN.findIndex(m => new RegExp(`\\b${m}\\b`).test(name))
+    return (/[-_]GB/i.test(v.lang) ? 100 : 0) + (WOMEN.test(name) ? 0 : man >= 0 ? 60 - man * 4 : 20) + (/premium|enhanced|natural/.test(name) ? 2 : 0) + (v.localService ? 1 : 0)
+  }
+  return [...list].sort((a, b) => score(b) - score(a))[0]
 }
-export function hush() { if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel() }
+function voice() { const list = voices(); return list.find(v => v.voiceURI === get().settings.voice) ?? bestVoice(list) }
+
+// Browsers load their voices late. Until they are there, a call would come in whatever voice the browser picks.
+let waiting: (() => void)[] | null = null
+export function primeVoices() {
+  if (!('speechSynthesis' in window) || speechSynthesis.getVoices().length) return
+  waiting = []
+  const go = () => { const w = waiting; waiting = null; w?.forEach(f => f()) }
+  speechSynthesis.addEventListener?.('voiceschanged', go, { once: true }); setTimeout(go, 1500)
+}
+export function hush() { if (waiting) waiting = []; if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel() }
 export function say(text: string, style: 'normal' | 'big' = 'normal') {
   if (!('speechSynthesis' in window) || get().settings.caller === 'off') return
+  if (waiting) { waiting.push(() => say(text, style)); return }
   const u = new SpeechSynthesisUtterance(text), v = voice()
   if (v) { u.voice = v; u.lang = v.lang } else u.lang = 'en-GB'
   u.volume = get().settings.volume; u.rate = style === 'big' ? 0.82 : 1.02; u.pitch = style === 'big' ? 1.12 : 0.95
