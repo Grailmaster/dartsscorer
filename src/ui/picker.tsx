@@ -16,6 +16,6 @@ export function PlayerPicker({ selected, onToggle, exclude = [], multi }: { sele
     <label className="search"><Icon n="search" /><input type="search" placeholder="Search name or brand" value={q} onChange={e => setQ(e.target.value)} aria-label="Search dart sets" /></label>
     {!list.length && <Empty>No active set matches.</Empty>}
     <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (chosen.has(p.id) ? ' chosen' : '')} aria-pressed={multi ? chosen.has(p.id) : undefined} onClick={() => onToggle(p.id)}>
-      <Avatar p={p} /><span className="grow"><b>{p.name}</b><small>{facts(p)}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>TOP {num(d.tops.get(p.id)?.all.value, 1)}</small></span></button></li>)}</ul>
+      <Avatar p={p} /><span className="grow"><b>{p.name}</b><small>{facts(p)}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>TOP {num(d.top.now.get(p.id)?.value, 1)}</small></span></button></li>)}</ul>
   </div>
 }

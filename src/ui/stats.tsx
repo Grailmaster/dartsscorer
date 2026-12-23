@@ -1,17 +1,16 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { avg3, BINS, collect, doublesHit, empty, first12, first9, legRecords, OVER, rate2019, streak, trebleRate, matchStats, type Agg } from '../domain/stats'
-import { allTop, topSamples, inOrder, type TopSample } from '../domain/rating'
+import { topTable } from '../domain/rating'
 import { poolOf } from '../domain/match'
 import { label, type Field as BoardField } from '../domain/x01'
 import type { MatchDoc } from '../domain/types'
 import { Avatar, Choice, Empty, Field, Page, Tabs, date, go, num, pct } from './common'
-import { useDerived, type Derived } from './derived'
+import { topNote, useDerived, type Derived } from './derived'
 import { eloTable } from '../domain/rating'
 import { LineChart, type Series } from './chart'
 import { Board, ORDER } from './board'
 
-type Tops = Map<string, ReturnType<typeof allTop>>
 interface Metric { key: string; label: string; group: string; get: (a: Agg) => number | null; show: (v: number | null) => string; low?: boolean; n?: (a: Agg) => string }
 const r = (a: number, b: number) => (b ? a / b : null), int = (v: number | null) => v === null || v === 0 ? v === 0 ? '0' : '—' : String(Math.round(v))
 const M = (group: string, key: string, label: string, get: Metric['get'], show: Metric['show'] = int, n?: Metric['n'], low?: boolean): Metric => ({ group, key, label, get, show, n, low })
@@ -26,7 +25,6 @@ export const METRICS: Metric[] = [
   M('Fields', 'treble', 'Treble rate', trebleRate, pct), M('Fields', 'r2019', '20/19 rate', rate2019, pct), M('Fields', 'darts', 'Darts thrown', a => a.darts), M('Fields', 'aim', 'Hits on recorded targets', a => r(a.aimedHit, a.aimed), pct, a => `${a.aimedHit} of ${a.aimed} aimed darts`),
 ]
 const GROUPS = [...new Set(METRICS.map(m => m.group))]
-const tops = (ms: MatchDoc[]): Tops => { const s = new Map<string, TopSample[]>(); for (const m of inOrder(ms)) topSamples(m).forEach((x, i) => { const id = m.sides[i].playerId; s.set(id, [...(s.get(id) ?? []), ...x]) }); return new Map([...s].map(([id, x]) => [id, allTop(x)])) }
 
 interface Filter { days: number; comp: string; rival: string; pool: string; brand: string }
 const NONE: Filter = { days: 0, comp: '', rival: '', pool: '', brand: '' }
@@ -56,10 +54,10 @@ export function StatBlock({ a }: { a: Agg }) {
 function Table({ d, matches, compId, brand }: { d: Derived; matches: MatchDoc[]; compId?: string; brand?: string }) {
   const [view, setView] = useState<'elo' | 'top' | 'custom'>(compId ? 'custom' : 'elo'), [key, setKey] = useState('avg'), [activeOnly, setActive] = useState(false), [asc, setAsc] = useState(false), [min, setMin] = useState(0)
   const pools = [...new Set([poolOf({ start: 501, in: 'straight', out: 'double', legsToWin: 1, setsToWin: 1 }), ...d.order.filter(m => m.rated).map(m => poolOf(m.rules))])], [pool, setPool] = useState(pools[0])
-  const stats = useMemo(() => collect(matches), [matches]), t = useMemo(() => tops(matches), [matches]), elo = useMemo(() => eloTable([...d.byId.values()], d.order, pool), [d, pool]), met = METRICS.find(m => m.key === key)!
+  const stats = useMemo(() => collect(matches), [matches]), window = useStore(s => s.settings.topWindow), whole = matches.length === d.order.length, t = useMemo(() => whole ? d.top.now : topTable([...d.byId.values()], matches, window, false).now, [d, matches, window, whole]), elo = useMemo(() => eloTable([...d.byId.values()], d.order, pool), [d, pool]), met = METRICS.find(m => m.key === key)!
   const rows = useMemo(() => {
-    const all = [...d.byId.values()].filter(p => (!activeOnly || p.active) && (!brand || p.brand === brand) && (view === 'elo' && !compId ? true : stats.has(p.id)) && (stats.get(p.id)?.legsW ?? 0) + (stats.get(p.id)?.legsL ?? 0) >= min)
-    const list = all.map(p => { const x = t.get(p.id)?.all; const v = view === 'elo' ? elo.rating.get(p.id)! : view === 'top' ? x?.value ?? null : met.get(stats.get(p.id)!); const n = view === 'elo' ? elo.history.get(p.id)?.length ?? 0 : view === 'top' ? x?.n ?? 0 : stats.get(p.id)!.played; return { p, v, n, ranked: view !== 'top' || x?.status === 'ranked', status: x?.status } })
+    const all = [...d.byId.values()].filter(p => (!activeOnly || p.active) && (!brand || p.brand === brand) && ((view === 'elo' && !compId) || (view === 'top' && t.get(p.id)?.value != null) || stats.has(p.id)) && (stats.get(p.id)?.legsW ?? 0) + (stats.get(p.id)?.legsL ?? 0) >= min)
+    const list = all.map(p => { const x = t.get(p.id); const v = view === 'elo' ? elo.rating.get(p.id)! : view === 'top' ? x?.value ?? null : met.get(stats.get(p.id)!); const n = view === 'elo' ? elo.history.get(p.id)?.length ?? 0 : view === 'top' ? x?.darts ?? 0 : stats.get(p.id)!.played; return { p, v, n, ranked: view !== 'top' || (x?.value ?? null) !== null, top: x } })
     const dir = (view === 'custom' && met.low ? 1 : -1) * (asc ? -1 : 1)
     list.sort((a, b) => Number(b.ranked) - Number(a.ranked) || Number(a.v === null) - Number(b.v === null) || dir * ((a.v ?? 0) - (b.v ?? 0)) || b.n - a.n || a.p.name.localeCompare(b.p.name))
     let rank = 0; return list.map((x, i) => { if (!i || list[i - 1].v !== x.v) rank = i + 1; return { ...x, rank } })
@@ -69,8 +67,8 @@ function Table({ d, matches, compId, brand }: { d: Derived; matches: MatchDoc[];
       {view === 'elo' && pools.length > 1 && <select aria-label="Rating pool" value={pool} onChange={e => setPool(e.target.value)}>{pools.map(p => <option key={p}>{p}</option>)}</select>}
       <select aria-label="Minimum legs" value={min} onChange={e => setMin(+e.target.value)}>{[0, 10, 30, 100].map(n => <option key={n} value={n}>{n ? `${n}+ legs` : 'Any number of legs'}</option>)}</select>
       {!compId && <button aria-pressed={activeOnly} onClick={() => setActive(!activeOnly)}>Active only</button>}<button className="flip" onClick={() => setAsc(!asc)} aria-label="Reverse order">{asc ? '↑' : '↓'}</button></div>
-    {view === 'top' && <p className="muted">TOP is the scoring level, in points per visit, that a set reaches in its best fifth of legs. It uses the first nine darts. A rank needs 30 legs on 5 days.</p>}
-    <ol className="ranking">{rows.slice(0, 300).map(x => <li key={x.p.id}><button className={'item' + (x.ranked ? '' : ' pending')} onClick={() => go('stats/overview/' + x.p.id)}><span className="rank">{x.v === null || !x.ranked ? '–' : x.rank}</span><Avatar p={x.p} size={34} /><span className="grow"><b>{x.p.name}</b><small>{!x.p.active && <em className="badge">Retired</em>}{view === 'top' && !x.ranked ? x.status === 'provisional' ? `Provisional · ${x.n} legs` : `Collecting data · ${x.n}/10 legs` : view === 'elo' && !x.n && x.p.eloSource === 'estimated' ? 'Estimated' : `${x.n} ${view === 'top' ? 'legs' : x.n === 1 ? 'match' : 'matches'}`}</small></span><b className="value">{view === 'elo' ? Math.round(x.v!) : view === 'top' ? num(x.v, 1) : met.show(x.v)}</b></button></li>)}</ol>
+    {view === 'top' && <p className="muted">TOP is points per visit while scoring, corrected for your form on the day. Doubles do not count. Sets whose ± ranges overlap may be equally good.</p>}
+    <ol className="ranking">{rows.slice(0, 300).map(x => <li key={x.p.id}><button className={'item' + (x.ranked ? '' : ' pending')} onClick={() => go('stats/overview/' + x.p.id)}><span className="rank">{x.v === null || !x.ranked ? '–' : x.rank}</span><Avatar p={x.p} size={34} /><span className="grow"><b>{x.p.name}</b><small>{!x.p.active && <em className="badge">Retired</em>}{view === 'top' ? topNote(x.top) + (stats.get(x.p.id)?.tries ? ` · doubles ${pct(doublesHit(stats.get(x.p.id)!), 0)}` : '') : view === 'elo' && !x.n && x.p.eloSource === 'estimated' ? 'Estimated' : `${x.n} ${x.n === 1 ? 'match' : 'matches'}`}</small></span><b className="value">{view === 'elo' ? Math.round(x.v!) : view === 'top' ? num(x.v, 1) : met.show(x.v)}</b></button></li>)}</ol>
     {!rows.length && <Empty>No results yet.</Empty>}</>
 }
 function Records({ d, matches }: { d: Derived; matches: MatchDoc[] }) {
@@ -80,9 +78,10 @@ function Records({ d, matches }: { d: Derived; matches: MatchDoc[] }) {
 }
 export function StatsPanel({ compId }: { compId: string }) {
   const d = useDerived(), ms = useMemo(() => d.order.filter(m => m.compId === compId), [d, compId]), c = useStore(s => s.comps.find(x => x.id === compId))
+  const window = useStore(s => s.settings.topWindow), t = useMemo(() => topTable([...d.byId.values()], ms, window, false).now, [d, ms, window])
   if (!ms.length) return <Empty>Statistics appear after the first confirmed match.</Empty>
-  const t = tops(ms), moved = [...d.elo.history].map(([id, h]) => [id, h.filter(x => x.compId === compId).reduce((n, x) => n + x.delta, 0)] as const).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
-  return <><Table d={d} matches={ms} compId={compId} />{moved.length > 0 && <section><h2>Elo in this tournament</h2><div className="scroll"><table className="mini"><thead><tr><th>Set</th><th>At entry</th><th>Change</th><th>TOP here</th></tr></thead><tbody>{moved.map(([id, v]) => <tr key={id}><td>{d.byId.get(id)?.name}</td><td>{Math.round(c?.entries.find(e => e.id === id)?.elo ?? 0)}</td><td>{(v > 0 ? '+' : '') + v.toFixed(1)}</td><td>{num(t.get(id)?.all.value, 1)}</td></tr>)}</tbody></table></div></section>}<Records d={d} matches={ms} /></>
+  const moved = [...d.elo.history].map(([id, h]) => [id, h.filter(x => x.compId === compId).reduce((n, x) => n + x.delta, 0)] as const).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
+  return <><Table d={d} matches={ms} compId={compId} />{moved.length > 0 && <section><h2>Elo in this tournament</h2><div className="scroll"><table className="mini"><thead><tr><th>Set</th><th>At entry</th><th>Change</th><th>TOP here</th></tr></thead><tbody>{moved.map(([id, v]) => <tr key={id}><td>{d.byId.get(id)?.name}</td><td>{Math.round(c?.entries.find(e => e.id === id)?.elo ?? 0)}</td><td>{(v > 0 ? '+' : '') + v.toFixed(1)}</td><td>{num(t.get(id)?.value, 1)}</td></tr>)}</tbody></table></div></section>}<Records d={d} matches={ms} /></>
 }
 
 export function Stats({ tab = 'tables', id }: { tab?: string; id?: string }) {
@@ -120,7 +119,7 @@ function Progress({ d, first }: { d: Derived; first?: string }) {
   const build = (f: (m: MatchDoc[], id: string) => Series['points']) => chosen.map(x => ({ name: d.byId.get(x.id)?.name ?? '', points: f(d.order.filter(m => m.sides.some(s => s.playerId === x.id)), x.id).filter(p => p.t >= from) }))
   const per = (f: (a: Agg) => number | null) => build((ms, id) => ms.flatMap(m => { const i = m.sides.findIndex(s => s.playerId === id), v = f(matchStats(m)[i]); return v === null ? [] : [{ t: m.finishedAt!, v, note: `v ${m.sides[1 - i].name}` }] }))
   const elo = build((_, id) => (d.elo.history.get(id) ?? []).map(h => ({ t: h.t, v: h.after, note: `v ${d.byId.get(h.opponent)?.name}` })))
-  const top = build((ms, id) => { const s: TopSample[] = []; return ms.flatMap(m => { s.push(...topSamples(m)[m.sides.findIndex(x => x.playerId === id)]); const v = allTop(s).all; return v.value === null ? [] : [{ t: m.finishedAt!, v: v.value, note: `${v.n} legs` }] }) })
+  const top = build((_, id) => d.top.history(id).flatMap(h => h.top.value === null ? [] : [{ t: h.t, v: h.top.value, note: topNote(h.top) }]))
   const slots = chosen.map(x => x.slot)
   return <><div className="row2">{ids.map((id, i) => <Field key={i} label={`Set ${i + 1}`}><select value={id ?? ''} onChange={e => setIds(ids.map((x, j) => j === i ? e.target.value || undefined : x))}><option value="">None</option>{[...d.stats.keys()].filter(x => x === id || !ids.includes(x)).map(x => <option key={x} value={x}>{d.byId.get(x)?.name}</option>)}</select></Field>)}</div>
     <div className="row2"><Choice label="Axis" value={by} options={[['match', 'Match'], ['date', 'Date']]} onChange={setBy} /><Choice label="Range" value={days} options={[[30, '30d'], [90, '90d'], [365, '1y'], [0, 'All']]} onChange={setDays} /></div>

@@ -2,7 +2,7 @@ import type { Dataset, Meta, Settings, Asset } from './store'
 import type { Cell, Sheet } from './xlsx'
 import { attempts, replay, type Dart } from '../domain/match'
 import { avg3, collect, doublesHit, first9, legRecords } from '../domain/stats'
-import { eloTable, topSamples, top, inOrder } from '../domain/rating'
+import { eloTable, topTable } from '../domain/rating'
 import { standings } from '../domain/league'
 import { isField } from '../domain/x01'
 import type { Competition, Entry, Fixture, MatchDoc, Player, Stage } from '../domain/types'
@@ -61,11 +61,10 @@ export function toSheets(d: Dataset, snapshotId: string, appVersion: string): Sh
 
   // Reports for reading in Excel. They are recalculated in the app and ignored on restore.
   const elo = eloTable(d.players, d.matches), stats = collect(d.matches)
-  const tops = new Map<string, ReturnType<typeof topSamples>[0]>()
-  for (const m of inOrder(d.matches)) topSamples(m).forEach((s, i) => { const id = m.sides[i].playerId; tops.set(id, [...(tops.get(id) ?? []), ...s]) })
-  add('Statistics', ['Player', 'Elo', 'TOP', 'TOP legs', 'Played', 'Won', 'Lost', 'Legs won', 'Legs lost', '3-dart average', 'First 9 average', 'Doubles hit %', '180s', 'High finish'], d.players.map(p => {
-    const a = stats.get(p.id), t = top(tops.get(p.id) ?? [])
-    return [p.name, elo.rating.get(p.id), t.value, t.n, a?.played ?? 0, a?.won ?? 0, a?.lost ?? 0, a?.legsW ?? 0, a?.legsL ?? 0, a && avg3(a), a && first9(a), a && doublesHit(a) !== null ? doublesHit(a)! * 100 : null, a?.over[6] ?? 0, a?.highOut || null]
+  const tops = topTable(d.players, d.matches, d.settings.topWindow).now
+  add('Statistics', ['Player', 'Elo', 'TOP', 'TOP ±', 'TOP darts', 'Played', 'Won', 'Lost', 'Legs won', 'Legs lost', '3-dart average', 'First 9 average', 'Doubles hit %', '180s', 'High finish'], d.players.map(p => {
+    const a = stats.get(p.id), t = tops.get(p.id)
+    return [p.name, elo.rating.get(p.id), t?.value ?? null, t?.margin ?? null, t?.darts ?? 0, a?.played ?? 0, a?.won ?? 0, a?.lost ?? 0, a?.legsW ?? 0, a?.legsL ?? 0, a && avg3(a), a && first9(a), a && doublesHit(a) !== null ? doublesHit(a)! * 100 : null, a?.over[6] ?? 0, a?.highOut || null]
   }))
   add('RatingHistory', ['matchId', 'finalSeq', 'player', 'before', 'expected', 'delta', 'after'], [...elo.history].flatMap(([id, h]) => h.map(x => [x.matchId, x.seq, name.get(id), x.before, x.expected, x.delta, x.after])))
   add('Records', ['Rank', 'Darts', 'Player', 'Opponent', 'Checkout', 'Date'], legRecords(d.matches).map(r => [r.rank, r.darts, name.get(r.playerId), name.get(r.opponentId), r.checkout, iso(r.t)]))

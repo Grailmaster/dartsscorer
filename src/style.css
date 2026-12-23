@@ -113,3 +113,4 @@ dialog header { display: flex; align-items: center; justify-content: space-betwe
 @media (max-width: 839px) and (max-height: 700px) { .side { min-height: 78px } .rest { font-size: 48px } .key { height: 48px } .keys, .keys > div { gap: 5px } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 details > summary.item { color: inherit; font-weight: 450 }
+.tiles.four { grid-template-columns: repeat(2, 1fr); row-gap: 14px } .tiles.four > div:nth-child(3) { border-left: 0 } @media (min-width: 720px) { .tiles.four { grid-template-columns: repeat(4, 1fr) } .tiles.four > div:nth-child(3) { border-left: 1px solid var(--line) } }

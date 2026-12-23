@@ -1,6 +1,6 @@
 import type { Cell, Sheet } from './xlsx'
 import type { Legacy, Player } from '../domain/types'
-import { eloFromRanks } from '../domain/rating'
+import { eloFromRanks, strength } from '../domain/rating'
 import { norm, uid } from '../domain/util'
 
 export const TARGETS = {
@@ -48,25 +48,11 @@ const flagOf = (c: Cell): boolean | null | undefined => {
   if (typeof c === 'boolean') return c
   const k = key(c); return k === '' ? undefined : ['true', 'yes', 'ja', '1', 'y', 'active', 'aktiv'].includes(k) ? true : ['false', 'no', 'nein', '0', 'n', 'inactive', 'inaktiv'].includes(k) ? false : null
 }
-/**
- * First 9 average and the share of darts in 1, weighted almost equally. In past season tables the two together
- * followed leg difference better than either alone; treble, 20/19 and 5 rates added nothing on top.
- * Few darts say little, so such a set is pulled towards the average: 600 darts count half.
- */
-function combined(rows: { first9?: number; ones?: number; darts?: number }[]): (number | undefined)[] {
-  const z = (k: 'first9' | 'ones') => {
-    const v = rows.map(r => r[k]).filter(x => x !== undefined && x > 0) as number[], mean = v.reduce((a, b) => a + b, 0) / v.length
-    const sd = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length) || 1
-    return (x?: number) => x !== undefined && x > 0 ? (x - mean) / sd : 0
-  }
-  const f = z('first9'), o = z('ones')
-  return rows.map(r => r.first9 !== undefined && r.first9 > 0 ? (0.53 * f(r.first9) - 0.47 * o(r.ones)) * (r.darts === undefined ? 1 : r.darts / (r.darts + 600)) : undefined)
-}
 /** Prepares an import without saving. Existing sets keep their status, and their Elo once they have played (`played`). */
 export function plan(sheet: Sheet, map: Mapping, rankBy: RankBy, existing: Player[], now: number, played: Set<string> = new Set()): Row[] {
   const get = (r: Cell[], t: Target) => map.cols[t] === undefined ? null : r[map.cols[t]!]
   const body = sheet.rows.map((r, i) => ({ r, line: i + 1 })).slice(map.header + 1).filter(x => (['name', 'brand', 'model'] as const).some(t => text(get(x.r, t))))
-  const mix = rankBy === 'combined' ? combined(body.map(x => ({ first9: number(get(x.r, 'first9')), ones: number(get(x.r, 'ones')), darts: number(get(x.r, 'darts')) }))) : [], mixed = new Map(body.map((x, i) => [x.r, mix[i]]))
+  const mix = rankBy === 'combined' ? strength(body.map(x => ({ first9: number(get(x.r, 'first9')), ones: number(get(x.r, 'ones')), darts: number(get(x.r, 'darts')) }))) : [], mixed = new Map(body.map((x, i) => [x.r, mix[i]]))
   const rankValue = (r: Cell[]) => rankBy === 'none' ? undefined : rankBy === 'combined' ? mixed.get(r) : (v => (v !== undefined && v > 0 ? v : undefined))(number(get(r, rankBy)))
   const valid = body.filter(x => text(get(x.r, 'name')) && rankValue(x.r) !== undefined)
   const elo = eloFromRanks(valid.map(x => rankValue(x.r)!), rankBy !== 'seedRank'), estimate = new Map(valid.map((x, i) => [x.line, elo[i]]))

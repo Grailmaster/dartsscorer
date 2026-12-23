@@ -10,12 +10,14 @@ export interface Settings {
   showStats: boolean; scope: 'leg' | 'match'
   effects: boolean; caller: 'off' | 'scores' | 'full' | 'arena'; names: boolean; checkoutCalls: boolean; crowd: boolean; volume: number; voice: string
   awake: boolean; favourites: Record<string, string>; minutesPerLeg: number
+  /** Scoring darts of a set that count towards TOP. */
+  topWindow: number
   lastRules: Rules; lastRated: boolean; lastPlayers: string[]
 }
 export const DEFAULTS: Settings = {
   showCheckout: true, showTarget: true, animations: true, vibration: true, showStats: true, scope: 'leg',
   effects: true, caller: 'full', names: true, checkoutCalls: true, crowd: true, volume: 0.9, voice: '',
-  awake: true, favourites: {}, minutesPerLeg: 3,
+  awake: true, favourites: {}, minutesPerLeg: 3, topWindow: 2000,
   lastRules: { start: 501, in: 'straight', out: 'double', legsToWin: 1, setsToWin: 1 }, lastRated: true, lastPlayers: [],
 }
 /** Identity of this data set, used to compare archives from different devices. */
@@ -85,13 +87,15 @@ export async function markBackup(snapshotId: string) {
 export type Dataset = Pick<State, 'players' | 'comps' | 'matches' | 'assets' | 'settings' | 'meta'>
 export const dataset = (): Dataset => { const { players, comps, matches, assets, settings, meta } = state; return { players, comps, matches, assets, settings, meta } }
 /** Swaps the whole data set in one transaction and keeps the previous one for rollback. */
-export async function replaceAll(d: Dataset, keepOld = true) {
+export async function replaceAll(from: Dataset, keepOld = true) {
+  // Archives from older versions lack newer settings.
+  const d = { ...from, settings: { ...DEFAULTS, ...from.settings } }
   if (state.readOnly) throw new Error('Open in another tab. Read only.')
   await queue
   await db.write({
     clear: ['players', 'comps', 'matches', 'assets', 'prefs'],
     put: { players: d.players, comps: d.comps, matches: d.matches, assets: d.assets, prefs: [{ id: 'meta', value: d.meta }, { id: 'settings', value: d.settings }] as unknown as db.Doc[], ...(keepOld ? { snapshots: [{ id: 'previous', at: Date.now(), data: dataset() } as db.Doc] } : {}) },
   })
-  set({ ...d })
+  set(d)
 }
 export async function previousDataset(): Promise<{ at: number; data: Dataset } | undefined> { return (await db.all<{ id: string; at: number; data: Dataset }>('snapshots'))[0] }

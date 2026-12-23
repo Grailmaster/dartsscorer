@@ -1,7 +1,7 @@
 import { describe as D, expect, it } from 'vitest'
 import { addEntry, allFixtures, bracketOrder, closeSeason, champion, createCompetition, dependants, entryOptions, findFixture, nextSeason, setResult, stageOf, withdraw, type Seeded } from '../src/domain/competition'
 import { circle, standings } from '../src/domain/league'
-import { eloFromRanks, eloStep, eloTable, top } from '../src/domain/rating'
+import { eloFromRanks, eloStep, eloTable } from '../src/domain/rating'
 import { avg3, collect, doublesHit, legRecords, merge, empty } from '../src/domain/stats'
 import type { Competition, MatchDoc, Outcome, Player } from '../src/domain/types'
 import { rng } from '../src/domain/util'
@@ -124,10 +124,6 @@ D('ratings and statistics', () => {
     expect([...eloTable([player('A'), player('B')], [m(lose)]).rating.values()]).toEqual([1488, 1512])
   })
   it('start ratings from ranks', () => { expect(eloFromRanks([50, 60, 55, 70, 40])).toEqual([1425, 1575, 1500, 1650, 1350]); expect(eloFromRanks([1])).toEqual([1500]) })
-  it('B10 TOP', () => {
-    const x = [30, 35, 40, 45, 50, 55, 60, 65, 70, 120].map(x => ({ x, day: '2026-01-01', matchId: '' }))
-    expect(top(x).value).toBeCloseTo(66, 6); expect(top([...x, ...x, ...x]).status).toBe('provisional'); expect(top(x.slice(1)).status).toBe('collecting')
-  })
   it('A10 and A11 weighted rates', () => {
     const a = { ...empty(), points: 501, avgDarts: 15, hits: 1, tries: 4 }, b = { ...empty(), points: 300, avgDarts: 12 }
     expect(avg3(merge(a, b))).toBeCloseTo(89, 6); expect(doublesHit(a)).toBe(0.25)

@@ -6,7 +6,7 @@ import { norm, uid } from '../domain/util'
 import { readXlsx, writeXlsx, XLSX_MIME, type Sheet } from '../data/xlsx'
 import { guess, guessCols, imported, legacyFacts, plan, unused, TARGETS, TEMPLATE, type Mapping, type RankBy, type Target } from '../data/importList'
 import { Avatar, Choice, Dialog, Empty, Field, Icon, Page, Tabs, confirm, date, download, go, num, pct, run, signed, toast } from './common'
-import { useDerived } from './derived'
+import { topNote, useDerived } from './derived'
 import { facts } from './picker'
 import { MatchRow } from './play'
 import { avg3, doublesHit, empty, first9, rate2019, streak, trebleRate } from '../domain/stats'
@@ -16,7 +16,7 @@ export function Players() {
   const players = useStore(s => s.players), d = useDerived()
   const [tab, setTab] = useState<'active' | 'inactive' | 'all'>('active'), [q, setQ] = useState(''), [sort, setSort] = useState<'elo' | 'top' | 'name' | 'brand' | 'new'>('elo'), [grid, setGrid] = useState(false)
   const list = useMemo(() => {
-    const v = (p: Player) => sort === 'elo' ? -(d.elo.rating.get(p.id) ?? 0) : sort === 'top' ? -(d.tops.get(p.id)?.all.value ?? -1) : sort === 'new' ? -(p.year ?? 0) : 0
+    const v = (p: Player) => sort === 'elo' ? -(d.elo.rating.get(p.id) ?? 0) : sort === 'top' ? -(d.top.now.get(p.id)?.value ?? -1) : sort === 'new' ? -(p.year ?? 0) : 0
     return players.filter(p => (tab === 'all' || p.active === (tab === 'active')) && (!q || norm([p.name, p.brand, p.model, p.shaft, p.flight, p.notes].join(' ')).includes(norm(q)))).sort((a, b) => v(a) - v(b) || (sort === 'brand' ? (a.brand ?? '~').localeCompare(b.brand ?? '~') : 0) || a.name.localeCompare(b.name))
   }, [players, tab, q, sort, d])
   const paid = list.reduce((n, p) => n + (p.price ?? 0), 0), brands = new Set(list.map(p => p.brand).filter(Boolean)).size
@@ -28,7 +28,7 @@ export function Players() {
         <button aria-pressed={grid} onClick={() => setGrid(!grid)}>{grid ? 'List' : 'Photos'}</button></div>
       <p className="muted">{list.length} sets · {brands} brands{paid ? ` · €${Math.round(paid).toLocaleString('en-GB')} paid` : ''}</p>
       {grid ? <div className="gallery">{list.map(p => <button key={p.id} onClick={() => go('player/' + p.id)}><Avatar p={p} size={104} /><b>{p.name}</b><small>{p.brand}</small></button>)}</div>
-        : <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (p.active ? '' : ' off')} onClick={() => go('player/' + p.id)}><Avatar p={p} /><span className="grow"><b>{p.name}{p.favourite && ' ★'}</b><small>{facts(p)}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>TOP {num(d.tops.get(p.id)?.all.value, 1)}</small></span></button></li>)}</ul>}
+        : <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (p.active ? '' : ' off')} onClick={() => go('player/' + p.id)}><Avatar p={p} /><span className="grow"><b>{p.name}{p.favourite && ' ★'}</b><small>{facts(p)}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>TOP {num(d.top.now.get(p.id)?.value, 1)}</small></span></button></li>)}</ul>}
       {!list.length && <Empty>No set matches.</Empty>}
     </> : <Empty action={<button className="primary" onClick={() => go('import')}>Import Excel</button>}>Your collection is empty. Import your list or add a set by hand.</Empty>}
   </Page>
@@ -38,7 +38,7 @@ const FACTS: [keyof Player, string][] = [['brand', 'Brand'], ['model', 'Model'],
 export function PlayerDetail({ id }: { id: string }) {
   const p = useStore(s => s.players.find(p => p.id === id)), d = useDerived()
   if (!p) return <Page title="Dart set" up="players"><Empty>Set not found.</Empty></Page>
-  const a = d.stats.get(id) ?? empty(), t = d.tops.get(id), ms = d.order.filter(m => m.sides.some(s => s.playerId === id)), hist = d.elo.history.get(id) ?? []
+  const a = d.stats.get(id) ?? empty(), t = d.top.now.get(id), ms = d.order.filter(m => m.sides.some(s => s.playerId === id)), hist = d.elo.history.get(id) ?? []
   const rank = [...d.elo.rating].filter(([x]) => d.byId.get(x)?.active).sort((x, y) => y[1] - x[1]).findIndex(([x]) => x === id) + 1
   const retire = async () => {
     const c = A.activeCompsOf(id)
@@ -46,8 +46,9 @@ export function PlayerDetail({ id }: { id: string }) {
   }
   return <Page title={p.name} up="players" actions={<button onClick={() => go(`player/${id}/edit`)}>Edit</button>}>
     <div className="profile"><Avatar p={p} size={96} /><div><p>{facts(p) || 'No details yet'}</p><p className="muted">{p.active ? rank ? `Elo rank ${rank} of active sets` : '' : `Retired${p.retiredOn ? ' ' + date(Date.parse(p.retiredOn)) : ''}`}</p></div></div>
-    <div className="tiles"><div><small>Elo</small><b>{Math.round(d.elo.rating.get(id)!)}</b><small>{hist.length ? `${signed(hist.at(-1)!.after - p.startElo)} since start` : p.eloSource === 'estimated' ? 'Estimated' : 'Start value'}</small></div>
-      <div><small>TOP</small><b>{num(t?.all.value, 1)}</b><small>{!t || t.all.status === 'collecting' ? `Collecting data · ${t?.all.n ?? 0}/10 legs` : t.all.status === 'provisional' ? `Provisional · ${t.all.n} legs` : `${t.all.n} legs`}</small></div>
+    <div className="tiles four"><div><small>Elo</small><b>{Math.round(d.elo.rating.get(id)!)}</b><small>{hist.length ? `${signed(hist.at(-1)!.after - p.startElo)} since start` : p.eloSource === 'estimated' ? 'Estimated' : 'Start value'}</small></div>
+      <div><small>TOP</small><b>{num(t?.value, 1)}</b><small>{topNote(t)}</small></div>
+      <div><small>Doubles</small><b>{pct(doublesHit(a), 0)}</b><small>{a.tries ? `${a.hits} of ${a.tries}` : 'No attempts yet'}</small></div>
       <div><small>Won</small><b>{pct(a.played ? a.won / a.played : null, 0)}</b><small>{a.won}–{a.lost}{a.drawn ? `–${a.drawn}` : ''} · streak {streak(a.form).current}</small></div></div>
     {hist.length > 1 && <LineChart title="Elo" series={[{ name: p.name, points: [{ t: p.createdAt, v: p.startElo, note: 'Start' }, ...hist.map(h => ({ t: h.t, v: h.after, note: `v ${d.byId.get(h.opponent)?.name} ${signed(h.delta, 1)}` }))] }]} digits={0} />}
     {a.played > 0 && <><section><h2>Performance</h2><dl className="facts">{([['3-dart average', num(avg3(a))], ['First 9', num(first9(a))], ['Doubles hit', pct(doublesHit(a))], ['Treble rate', pct(trebleRate(a))], ['20/19 rate', pct(rate2019(a))], ['180s', a.over[6]], ['High finish', a.highOut || '—'], ['Best leg', a.fewest ? `${a.fewest} darts` : '—']] as const).map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl><button className="link" onClick={() => go('stats/overview/' + id)}>All statistics<Icon n="arrow" /></button></section>
