@@ -39,7 +39,7 @@ D('TOP', () => {
     expect(raw('a')).toBeLessThan(raw('b')); expect(t.get('a')!.value!).toBeGreaterThan(t.get('b')!.value!); expect(t.get('a')!.status).toBe('settled')
   })
   it('starts at the imported level, fades and respects the window', () => {
-    const ps = [player('a', { first9: 60, ones: 12, darts: 3000 }), player('b', { first9: 50, ones: 16, darts: 3000 }), player('n')], none = topTable(ps, []).now
+    const ps = [player('a', { first9: 60, ones: 16, darts: 3000 }), player('b', { first9: 50, ones: 12, darts: 3000 }), player('n')], none = topTable(ps, []).now
     expect(none.get('a')!.status).toBe('imported'); expect(none.get('a')!.value!).toBeGreaterThan(55); expect(none.get('b')!.value!).toBeLessThan(55); expect(none.has('n')).toBe(false)
     const r = rng(3), ms = Array.from({ length: 150 }, (_, i) => match(String(i + 1), i % 9, 'a', 'b', [0.1, 0.2], r)), t = topTable(ps, ms, 2000), a = t.now.get('a')!, b = t.now.get('b')!
     expect(b.value!).toBeGreaterThan(a.value!); expect(a.darts).toBeGreaterThanOrEqual(2000); expect(a.darts).toBeLessThan(2040); expect(a.margin).toBeLessThan(none.get('a')!.margin)

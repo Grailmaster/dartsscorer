@@ -46,18 +46,18 @@ export function eloTable(players: Player[], matches: MatchDoc[], pool = poolOf({
 }
 
 /**
- * First 9 average and the share of darts in 1, weighted almost equally. In past season tables the two together
- * followed leg difference better than either alone; treble, 20/19 and 5 rates added nothing on top.
+ * First 9 average with a mild weight for the 20/19 rate. Darts in 1 and 5 stay out: they show drift to one side,
+ * and darts at double 1 inflate the 1s.
  * Few darts say little, so such a set is pulled towards the average: 600 darts count half.
  */
-export function strength(rows: { first9?: number; ones?: number; darts?: number }[]): (number | undefined)[] {
-  const z = (k: 'first9' | 'ones') => {
+export function strength(rows: { first9?: number; hit2019?: number; darts?: number }[]): (number | undefined)[] {
+  const z = (k: 'first9' | 'hit2019') => {
     const v = rows.map(r => r[k]).filter(x => x !== undefined && x > 0) as number[], mean = v.reduce((a, b) => a + b, 0) / v.length
     const sd = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length) || 1
     return (x?: number) => x !== undefined && x > 0 ? (x - mean) / sd : 0
   }
-  const f = z('first9'), o = z('ones')
-  return rows.map(r => r.first9 !== undefined && r.first9 > 0 ? (0.53 * f(r.first9) - 0.47 * o(r.ones)) * (r.darts === undefined ? 1 : r.darts / (r.darts + 600)) : undefined)
+  const f = z('first9'), h = z('hit2019')
+  return rows.map(r => r.first9 !== undefined && r.first9 > 0 ? (0.8 * f(r.first9) + 0.2 * h(r.hit2019)) * (r.darts === undefined ? 1 : r.darts / (r.darts + 600)) : undefined)
 }
 
 export interface TopSample { points: number; visits: number; squares: number; day: string; matchId: string; t: number }

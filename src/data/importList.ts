@@ -52,7 +52,7 @@ const flagOf = (c: Cell): boolean | null | undefined => {
 export function plan(sheet: Sheet, map: Mapping, rankBy: RankBy, existing: Player[], now: number, played: Set<string> = new Set()): Row[] {
   const get = (r: Cell[], t: Target) => map.cols[t] === undefined ? null : r[map.cols[t]!]
   const body = sheet.rows.map((r, i) => ({ r, line: i + 1 })).slice(map.header + 1).filter(x => (['name', 'brand', 'model'] as const).some(t => text(get(x.r, t))))
-  const mix = rankBy === 'combined' ? strength(body.map(x => ({ first9: number(get(x.r, 'first9')), ones: number(get(x.r, 'ones')), darts: number(get(x.r, 'darts')) }))) : [], mixed = new Map(body.map((x, i) => [x.r, mix[i]]))
+  const mix = rankBy === 'combined' ? strength(body.map(x => ({ first9: number(get(x.r, 'first9')), hit2019: number(get(x.r, 'hit2019')), darts: number(get(x.r, 'darts')) }))) : [], mixed = new Map(body.map((x, i) => [x.r, mix[i]]))
   const rankValue = (r: Cell[]) => rankBy === 'none' ? undefined : rankBy === 'combined' ? mixed.get(r) : (v => (v !== undefined && v > 0 ? v : undefined))(number(get(r, rankBy)))
   const valid = body.filter(x => text(get(x.r, 'name')) && rankValue(x.r) !== undefined)
   const elo = eloFromRanks(valid.map(x => rankValue(x.r)!), rankBy !== 'seedRank'), estimate = new Map(valid.map((x, i) => [x.line, elo[i]]))
@@ -108,7 +108,7 @@ export function imported(p: Player): [string, string][] {
 }
 export function legacyFacts(l: Legacy): [string, string][] {
   const n = (v?: number, unit = '', digits = 1) => v === undefined ? '' : v.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + unit
-  return ([['First 9', n(l.first9)], ['Average', n(l.average)], ['Treble rate', n(l.treble, '%')], ['20/19 rate', n(l.hit2019, '%')], ['Darts in 1', n(l.ones, '%')], ['Darts in 5', n(l.fives, '%')], ['Darts thrown', n(l.darts, '', 0)], ['180s', n(l.n180, '', 0)],
+  return ([['First 9', n(l.first9)], ['Average', n(l.average)], ['Treble rate', n(l.treble, '%')], ['20/19 rate', n(l.hit2019, '%')], ['5s (left of 20)', n(l.fives, '%')], ['1s (right of 20)', n(l.ones, '%')], ['Darts thrown', n(l.darts, '', 0)], ['180s', n(l.n180, '', 0)],
     ['Fewest darts', n(l.fewest, '', 0)], ['Own rating', n(l.score)], ['League', l.league ?? ''], ['Set-up settled', l.settled ?? '']] as [string, string][]).filter(([, v]) => v)
 }
 export const TEMPLATE: Sheet = { name: 'Players', rows: [['PlayerName', 'Brand', 'Model', 'WeightG', 'Flag', 'Active', 'StartElo', 'SeedRank'], ['Falcon 23g', 'Harrows', 'Falcon', 23, 'GB', true, 1530, 1], ['Nova 24g', 'Target', 'Nova', 24, 'DE', true, null, 2], ['Orion 22g', 'Caliburn', 'Orion', 22, 'NL', false, null, 3]] }
