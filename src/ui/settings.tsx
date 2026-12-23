@@ -1,3 +1,5 @@
+import { pause } from '../data/sync'
+import { SyncPanel } from './sync'
 import { useEffect, useState } from 'react'
 import { commit, dataset, get, markBackup, previousDataset, replaceAll, requestPersistence, useStore, type Settings as Cfg } from '../data/store'
 import { fromSheets, toSheets, type Restored } from '../data/archive'
@@ -38,6 +40,8 @@ export async function backup() {
     await markBackup(id); toast('Backup created. Keep it somewhere other than this device.')
   })
 }
+/** Sync stops first, so that restored data is never taken for deliberate deletions. */
+const restore = async (d: Parameters<typeof replaceAll>[0]) => { await pause(); await replaceAll(d) }
 function Data() {
   const st = useStore(s => s), [found, setFound] = useState<Restored | null>(null), [old, setOld] = useState<Awaited<ReturnType<typeof previousDataset>>>()
   useEffect(() => { void previousDataset().then(setOld) }, [st.meta])
@@ -48,15 +52,16 @@ function Data() {
   return <><section><h2>Backup</h2><p>One Excel workbook holds all your sets, photos, tournaments and every dart. It also moves your data to another device.</p><p className="muted">Last backup: {when(st.meta.backedUpAt)}{changed && st.meta.backedUpAt ? ' · changes since then' : ''}</p>
     <div className="actions"><button className="primary" onClick={backup}>Export full workbook</button><label className="button">Restore workbook<input hidden type="file" accept=".xlsx" onChange={e => { void open(e.target.files?.[0]); e.target.value = '' }} /></label></div></section>
     <section><h2>Storage</h2><p>{st.persisted ? 'Protected. The browser will not clear your data on its own.' : 'Not protected yet. The browser may clear data when space is low.'}</p>{!st.persisted && <button onClick={async () => { await requestPersistence(); if (!get().persisted) toast('The browser refused for now. Install the app and try again, and keep backups.') }}>Protect storage</button>}</section>
-    {old && <section><h2>Previous data</h2><p>The data from before your last restore ({when(old.at)}) is still here.</p><button onClick={async () => { if (await confirm({ title: 'Bring back the previous data?', body: 'It replaces what is on this device now.', yes: 'Bring back', danger: true })) { await run(() => replaceAll(old.data)); go('home') } }}>Bring back</button></section>}
-    {found && <Dialog title="Restore workbook" onClose={() => setFound(null)} actions={<><button onClick={() => setFound(null)}>Cancel</button><button className={behind ? 'danger' : 'primary'} onClick={async () => { await run(() => replaceAll(found.data)); setFound(null); toast('Data restored.'); go('home') }}>Replace local data</button></>}>
+    {old && <section><h2>Previous data</h2><p>The data from before your last restore or first sync ({when(old.at)}) is still here.</p><button onClick={async () => { if (await confirm({ title: 'Bring back the previous data?', body: 'It replaces what is on this device now.', yes: 'Bring back', danger: true })) { await run(() => restore(old.data)); go('home') } }}>Bring back</button></section>}
+    {found && <Dialog title="Restore workbook" onClose={() => setFound(null)} actions={<><button onClick={() => setFound(null)}>Cancel</button><button className={behind ? 'danger' : 'primary'} onClick={async () => { await run(() => restore(found.data)); setFound(null); toast('Data restored.'); go('home') }}>Replace local data</button></>}>
       <dl className="facts"><div><dt>Exported</dt><dd>{when(Date.parse(found.exportedAt))}</dd></div><div><dt>Last dart</dt><dd>{when(found.lastDart)}</dd></div><div><dt>Dart sets</dt><dd>{found.data.players.length} <small>(here {st.players.length})</small></dd></div><div><dt>Matches</dt><dd>{found.data.matches.length} <small>(here {st.matches.length})</small></dd></div><div><dt>Tournaments</dt><dd>{found.data.comps.length} <small>(here {st.comps.length})</small></dd></div></dl>
       {behind && <p className="warn">This device has data that the workbook does not contain. Export it first if you want to keep it.</p>}</Dialog>}</>
 }
 export function Settings({ tab = 'match' }: { tab?: string }) {
   const s = useStore(x => x.settings)
-  const T = [['match', 'Scoreboard'], ['data', 'Data & backup'], ['about', 'About']] as const
+  const T = [['match', 'Scoreboard'], ['sync', 'Sync'], ['data', 'Data & backup'], ['about', 'About']] as const
   return <Page title="Settings" up="home"><Tabs label="Settings" value={tab as typeof T[number][0]} options={T} onChange={v => go('settings/' + v, true)} />
+    {tab === 'sync' && <SyncPanel />}
     {tab === 'match' && <><ScoreboardSettings /><section><h2>Planning</h2><Stepper label="Minutes per leg" value={s.minutesPerLeg} min={1} max={15} hint="Used until 10 legs are timed" onChange={v => save({ minutesPerLeg: v })} /></section><section><h2>TOP</h2><Field label="Scoring darts that count per set" hint="About 20 per leg. Older darts drop out."><select value={s.topWindow} onChange={e => save({ topWindow: Number(e.target.value) })}>{[1000, 2000, 3000, 5000].map(n => <option key={n} value={n}>Last {n.toLocaleString('en-GB')}</option>)}<option value={1e9}>All</option></select></Field></section><Routes /></>}
     {tab === 'data' && <Data />}
     {tab === 'about' && <><p>Dartsscorer {__VERSION__}. Everything stays on this device. There is no account and no server.</p><section><h2>Ratings</h2><p>Elo changes by 80 × (result − expected result) per rated match. Sets start between 1800 and 2800. A lead of 500 points means about a 70 % chance to win, 1000 points about 85 %. Each combination of rules has its own table.</p><p>TOP is the points per visit in all visits that start above 170, so before a finish is possible, in rated matches with straight in. It covers the last {s.topWindow > 1e8 ? '' : s.topWindow.toLocaleString('en-GB') + ' '}scoring darts of a set. Your form on each day is estimated from all sets you threw and taken out. A set starts at the level from your imported list, or at your average, and this start fades as you play. The ± range holds the true value 19 times out of 20 if the model fits. TOP is provisional below 1,000 darts.</p></section><button onClick={() => say('Game on!', 'big')}>Game on!</button></>}

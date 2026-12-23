@@ -28,7 +28,7 @@ export function eloFromRanks(values: number[], higherIsBetter = true): number[] 
 export interface EloPoint { matchId: string; seq: number; t: number; before: number; after: number; delta: number; expected: number; opponent: string; compId?: string }
 export interface EloTable { rating: Map<string, number>; history: Map<string, EloPoint[]> }
 export const confirmed = (m: MatchDoc) => m.status === 'final' && !m.corrects
-export const inOrder = (ms: MatchDoc[]) => ms.filter(confirmed).sort((a, b) => a.finalSeq! - b.finalSeq!)
+export const inOrder = (ms: MatchDoc[]) => ms.filter(confirmed).sort((a, b) => a.finalSeq! - b.finalSeq! || a.finishedAt! - b.finishedAt! || (a.id < b.id ? -1 : 1))
 
 /** Replays every rated match in its original order. Corrections therefore flow into all later ratings. */
 export function eloTable(players: Player[], matches: MatchDoc[], pool = poolOf({ start: 501, in: 'straight', out: 'double' } as Rules)): EloTable {

@@ -88,6 +88,9 @@ export const confirmMatch = (id: string) => commit(s => {
   if (c && m.fixtureId && findFixture(c, m.fixtureId)) {
     const r = setResult(c, m.fixtureId, final.id, outcomeOf(m))
     out.comps = [r.comp]
+    // Another device may have sent a result for this fixture in the meantime. Only one may count.
+    const other = findFixture(c, m.fixtureId)!.matchId
+    if (other && other !== final.id) out.matches.push(...s.matches.filter(x => x.id === other).map(x => ({ ...x, status: 'void' as const })))
     out.matches.push(...s.matches.filter(x => r.archived.includes(x.id)).map(x => ({ ...x, status: 'void' as const })))
   }
   return out

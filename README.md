@@ -1,6 +1,6 @@
 # Dartsscorer
 
-A steel darts scorer for one thrower and many dart sets: leagues, round robins, cups, Elo, TOP and a collection. It runs in the browser, works offline, and keeps all data on the device.
+A steel darts scorer for one thrower and many dart sets: leagues, round robins, cups, Elo, TOP and a collection. It runs in the browser, works offline, and keeps all data on the device unless sync is switched on.
 
 ## Commands
 
@@ -38,3 +38,7 @@ Publish the contents of `dist/` on any HTTPS address. Moving to another address 
 
 - Before a deciding leg the app asks who throws first: bull-off, usual order or drawing lots. A drawn match with a fixed number of legs can stay a draw, go on for one leg, or be settled at the bull. For Elo a match settled at the bull stays a draw.
 - The flag of a dart set follows its brand (`src/domain/brands.ts`) unless another one is chosen. Flag images: [flag-icons](https://github.com/lipis/flag-icons), MIT licence, Copyright (c) 2013 Panayiotis Lipiridis.
+
+## Sync
+
+Optional. Each device reads and writes one private GitHub repository with a fine-grained key that opens only that repository (`src/data/sync.ts`). Files are compared record by record with the state both sides last agreed on, and merged (`src/data/merge.ts`). The key stays on the device and is never part of a backup. Running matches and settings are not sent.

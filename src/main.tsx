@@ -9,6 +9,8 @@ import { ImportPlayers, PlayerDetail, PlayerForm, Players } from './ui/players'
 import { NewTournament, Tournament, Tournaments } from './ui/tournaments'
 import { Stats } from './ui/stats'
 import { Settings } from './ui/settings'
+import { Connect } from './ui/sync'
+import { startSync } from './data/sync'
 import { Scorer } from './ui/scorer'
 
 let waiting: ServiceWorker | null = null, notify = () => {}
@@ -28,12 +30,12 @@ function App() {
   const view = a === 'play' ? <NewGame key={b} preset={b && c ? [b, c, Number(e)] : undefined} />
     : a === 'tournaments' ? (b === 'new' ? <NewTournament /> : b ? <Tournament key={b} id={b} /> : <Tournaments />)
       : a === 'players' ? <Players /> : a === 'import' ? <ImportPlayers /> : a === 'player' && b ? (b === 'new' ? <PlayerForm /> : c === 'edit' ? <PlayerForm key={b} id={b} /> : <PlayerDetail key={b} id={b} />)
-        : a === 'stats' ? <Stats tab={b} id={c} /> : a === 'settings' ? <Settings tab={b} /> : a === 'match' && b ? <MatchReport key={b} id={b} /> : <Home />
-  const at = ({ import: 'players', player: 'players', match: 'home', settings: 'home', '': 'home' } as Record<string, string>)[a] ?? a
+        : a === 'stats' ? <Stats tab={b} id={c} /> : a === 'settings' ? <Settings tab={b} /> : a === 'connect' ? <Connect repo={b} token={c} /> : a === 'match' && b ? <MatchReport key={b} id={b} /> : <Home />
+  const at = ({ import: 'players', player: 'players', match: 'home', settings: 'home', connect: 'home', '': 'home' } as Record<string, string>)[a] ?? a
   return <><main>{readOnly && <p className="banner">Open in another tab. Read only.</p>}{waiting && <p className="banner">A new version is ready. <button onClick={() => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload()); waiting?.postMessage('activate') }}>Restart app</button></p>}{view}</main>
     <nav aria-label="Main">{NAV.map(([k, l, i]) => <button key={k} aria-current={at === k ? 'page' : undefined} onClick={() => go(k)}><Icon n={i} /><span>{l}</span></button>)}</nav><Overlays /></>
 }
 // On Android the system bar must never cover our keys, so there the browser keeps the page above it.
 if (/Android/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width,initial-scale=1')
-load().then(() => { void requestPersistence(); createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>) })
+load().then(() => { void requestPersistence(); void startSync(); createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>) })
   .catch(e => { document.getElementById('root')!.textContent = `Dartsscorer could not open its storage: ${e?.message ?? e}. Private browsing blocks it; open the app in a normal window.` })

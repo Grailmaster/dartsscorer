@@ -14,6 +14,7 @@ import { useDerived } from './derived'
 import { Compare } from './scorer'
 import { LegOverview, SideBySide } from './stats'
 import { Flag } from './flag'
+import { useSync } from '../data/sync'
 import { Arch } from './board'
 
 /** The next open fixture whose two players are known. */
@@ -34,13 +35,15 @@ export const MatchRow = ({ m }: { m: MatchDoc }) => <button className="item" onC
 export function Home() {
   const live = useStore(s => A.liveMatch(s.matches)), players = useStore(s => s.players), comps = useStore(s => s.comps), meta = useStore(s => s.meta), d = useDerived()
   const running = comps.filter(c => c.status === 'active').sort((a, b) => b.createdAt - a.createdAt), last = d.order.slice(-3).reverse()
-  const stale = meta.revision > (meta.backedUpRevision ?? 0) + 1 && Date.now() - (meta.backedUpAt ?? Math.min(...players.map(p => p.createdAt), Date.now())) > 7 * 864e5
+  const cloud = useSync(), synced = !!cloud.at && Date.now() - cloud.at < 7 * 864e5
+  const stale = !synced && meta.revision > (meta.backedUpRevision ?? 0) + 1 && Date.now() - (meta.backedUpAt ?? Math.min(...players.map(p => p.createdAt), Date.now())) > 7 * 864e5
   return <div className="page home"><div className="hero"><Arch /><h1>Dartsscorer</h1><p>{players.length ? `${players.filter(p => p.active).length} active dart sets` : 'Your sets. Your board. Your seasons.'}</p>
     <button className="icon gear" aria-label="Settings" onClick={() => go('settings')}><Icon n="gear" /></button></div>
     {!players.length ? <Empty action={<div className="actions"><button className="primary" onClick={() => go('import')}>Import Excel</button><button onClick={() => go('player/new')}>Add player</button></div>}>Add two dart sets to start a match.</Empty> : <>
       {live && <button className="card resume" onClick={() => go('scorer/' + live.id)}><small>Resume match</small><Rest m={live} /></button>}
       {running.map(c => { const f = nextFixture(c); return <div key={c.id} className="card"><button className="link" onClick={() => go('tournaments/' + c.id)}>{c.name}{c.season ? ` · Season ${c.season}` : ''}<Icon n="arrow" /></button>{f ? <><p className="versus"><b><Flag p={d.byId.get(f.a!)} />{d.byId.get(f.a!)?.name}</b><i>v</i><b><Flag p={d.byId.get(f.b!)} />{d.byId.get(f.b!)?.name}</b></p><small>{fixtureTitle(c, f)}</small>{!live && <button className="primary wide" onClick={() => playFixture(c, f)}>Play next fixture</button>}</> : <p className="muted">{c.mode === 'league' && !c.closed ? 'All matches played. Close the regular season.' : 'No match is ready.'}</p>}</div> })}
       <div className="actions"><button className={live || running.length ? '' : 'primary'} onClick={() => go('play')}>Quick match</button><button onClick={() => go('tournaments/new')}>New tournament</button></div>
+      {cloud.target && cloud.on && cloud.error && !/^No connection/.test(cloud.error) && <div className="card warnbox"><p>Sync has stopped. {cloud.error}</p><button onClick={() => go('settings/sync')}>Open sync settings</button></div>}
       {stale && <div className="card warnbox"><p>Some changes are not backed up. A backup protects your seasons if this phone is lost.</p><button onClick={() => go('settings/data')}>Back up now</button></div>}
       {last.length > 0 && <section><h2>Last results</h2><ul className="list">{last.map(m => <li key={m.id}><MatchRow m={m} /></li>)}</ul></section>}
     </>}

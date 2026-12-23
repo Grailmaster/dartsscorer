@@ -39,6 +39,7 @@ let state: State = { ready: false, readOnly: false, saveError: false, persisted:
 const subs = new Set<() => void>()
 const set = (p: Partial<State>) => { state = { ...state, ...p }; subs.forEach(f => f()) }
 export const get = () => state
+export const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export function useStore<T>(pick: (s: State) => T): T {
   return useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f) }, () => pick(state))
 }
@@ -102,9 +103,11 @@ export async function replaceAll(from: Dataset, keepOld = true) {
   if (state.readOnly) throw new Error('Open in another tab. Read only.')
   await queue
   await db.write({
-    clear: ['players', 'comps', 'matches', 'assets', 'prefs'],
+    clear: ['players', 'comps', 'matches', 'assets'], remove: { prefs: ['syncBase'] },
     put: { players: d.players, comps: d.comps, matches: d.matches, assets: d.assets, prefs: [{ id: 'meta', value: d.meta }, { id: 'settings', value: d.settings }] as unknown as db.Doc[], ...(keepOld ? { snapshots: [{ id: 'previous', at: Date.now(), data: dataset() } as db.Doc] } : {}) },
   })
   set(d)
 }
+/** Keeps a copy of everything as it is now, which Settings can bring back. */
+export const keepCopy = () => db.write({ put: { snapshots: [{ id: 'previous', at: Date.now(), data: dataset() } as db.Doc] } })
 export async function previousDataset(): Promise<{ at: number; data: Dataset } | undefined> { return (await db.all<{ id: string; at: number; data: Dataset }>('snapshots'))[0] }
