@@ -71,7 +71,7 @@ export function toSheets(d: Dataset, snapshotId: string, appVersion: string): Sh
   add('Standings', ['Tournament', 'Table', 'Pos', 'Player', 'P', 'W', 'D', 'L', 'Leg diff', 'Pts'], d.comps.flatMap(c => c.stages.filter(s => s.type === 'table').flatMap(s => standings(c, s).map(r => [c.name, s.name, r.pos, name.get(r.id), r.p, r.w, r.d, r.l, r.lf - r.la, r.pts]))))
 
   const manifest: Cell[][] = [['key', 'value', 'rows', 'checksum'],
-    ['schemaVersion', String(SCHEMA)], ['appVersion', appVersion], ['datasetId', d.meta.datasetId], ['snapshotId', snapshotId], ['parentId', d.meta.snapshotId ?? ''], ['revision', String(d.meta.revision)],
+    ['schemaVersion', String(SCHEMA)], ['appVersion', appVersion], ['eloScale', '2'], ['datasetId', d.meta.datasetId], ['snapshotId', snapshotId], ['parentId', d.meta.snapshotId ?? ''], ['revision', String(d.meta.revision)],
     ['ancestors', json('manifest', 'ancestors', [...d.meta.ancestors, ...(d.meta.snapshotId ? [d.meta.snapshotId] : [])].slice(-200))], ['exportedAt', new Date().toISOString()],
     ...core.map((t): Cell[] => ['table:' + t.name, '', t.rows.length - 1, checksum(canon(t.rows))])]
   const split = tables.flatMap(t => t.rows.length <= MAX_ROWS ? [t] : Array.from({ length: Math.ceil((t.rows.length - 1) / MAX_ROWS) }, (_, i) => ({ name: i ? `${t.name}_${i + 1}` : t.name, rows: [t.rows[0], ...t.rows.slice(1 + i * MAX_ROWS, 1 + (i + 1) * MAX_ROWS)] })))
@@ -137,6 +137,6 @@ export function fromSheets(sheets: Sheet[]): Restored {
   const assets = rowsOf('Assets').map((r): Asset => ({ id: String(r[0]), mime: String(r[1]), data: cell(String(r[0]), 'asset', r[2]) }))
   const settings = JSON.parse(cell('prefs', 'settings', rowsOf('Preferences').find(r => r[0] === 'settings')![1])) as Settings
   const ancestors = JSON.parse(cell('manifest', 'ancestors', man.get('ancestors')![1])) as string[]
-  const meta: Meta = { datasetId: val('datasetId'), revision: Number(val('revision')), snapshotId: val('snapshotId'), ancestors, backedUpAt: Date.parse(val('exportedAt')), backedUpRevision: Number(val('revision')) }
+  const meta: Meta = { datasetId: val('datasetId'), revision: Number(val('revision')), snapshotId: val('snapshotId'), ancestors, backedUpAt: Date.parse(val('exportedAt')), backedUpRevision: Number(val('revision')), ...(val('eloScale') === '2' ? { eloScale: 2 as const } : {}) }
   return { data: { players, comps, matches, assets, settings, meta }, exportedAt: val('exportedAt'), snapshotId: meta.snapshotId!, ancestors, lastDart }
 }

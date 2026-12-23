@@ -1,6 +1,6 @@
 import type { Cell, Sheet } from './xlsx'
 import type { Legacy, Player } from '../domain/types'
-import { eloFromRanks, strength } from '../domain/rating'
+import { ELO_MIDDLE, eloFromRanks, strength } from '../domain/rating'
 import { norm, uid } from '../domain/util'
 
 export const TARGETS = {
@@ -82,13 +82,13 @@ export function plan(sheet: Sheet, map: Mapping, rankBy: RankBy, existing: Playe
       ...(['league', 'settled'] as const).map(k => [k, (v => v && !['0', 'na', 'n/a', 'tbd', '-'].includes(v.toLowerCase()) ? v : undefined)(text(get(r, k)))] as const),
     ].filter(([k, v]) => v !== undefined && !(v === 0 && (k === 'first9' || k === 'average' || k === 'score'))))
     const withLegacy = Object.keys(legacy).length ? { legacy } : {}
-    const start = given && given > 0 ? given : estimate.get(line) ?? 1500
+    const start = given && given > 0 ? given : estimate.get(line) ?? ELO_MIDDLE
     if (old) {
       const restart = old.eloSource === 'estimated' && !played.has(old.id) && (given || estimate.has(line)) ? { startElo: start, eloSource: given ? 'entered' as const : 'estimated' as const } : {}
       return { line, name, status: 'update', message: gripNote, player: { ...old, name, ...known, ...withLegacy, ...restart } }
     }
     return {
-      line, name, status: 'new', message: given && (given < 500 || given > 2500) ? 'Unusual start Elo' : gripNote,
+      line, name, status: 'new', message: given && (given < 1000 || given > 3500) ? 'Unusual start Elo' : gripNote,
       player: {
         id: id ?? uid(), name, active: active ?? true, startElo: start, eloSource: given ? 'entered' : 'estimated', ...known, ...withLegacy, createdAt: now,
         setups: [{ version: 1, validFrom: day, model: details.model, weightG: details.weightG, shaft: details.shaft, flight: details.flight, point: details.point }],
@@ -114,4 +114,4 @@ export function legacyFacts(l: Legacy): [string, string][] {
   return ([['First 9', n(l.first9)], ['Average', n(l.average)], ['Treble rate', n(l.treble, '%')], ['20/19 rate', n(l.hit2019, '%')], ['5s (left of 20)', n(l.fives, '%')], ['1s (right of 20)', n(l.ones, '%')], ['Darts thrown', n(l.darts, '', 0)], ['180s', n(l.n180, '', 0)],
     ['Fewest darts', n(l.fewest, '', 0)], ['Own rating', n(l.score)], ['League', l.league ?? ''], ['Set-up settled', l.settled ?? '']] as [string, string][]).filter(([, v]) => v)
 }
-export const TEMPLATE: Sheet = { name: 'Players', rows: [['PlayerName', 'Brand', 'Model', 'WeightG', 'Flag', 'Active', 'StartElo', 'SeedRank'], ['Falcon 23g', 'Harrows', 'Falcon', 23, 'GB', true, 1530, 1], ['Nova 24g', 'Target', 'Nova', 24, 'DE', true, null, 2], ['Orion 22g', 'Caliburn', 'Orion', 22, 'NL', false, null, 3]] }
+export const TEMPLATE: Sheet = { name: 'Players', rows: [['PlayerName', 'Brand', 'Model', 'WeightG', 'Flag', 'Active', 'StartElo', 'SeedRank'], ['Falcon 23g', 'Harrows', 'Falcon', 23, 'GB', true, 2400, 1], ['Nova 24g', 'Target', 'Nova', 24, 'DE', true, null, 2], ['Orion 22g', 'Caliburn', 'Orion', 22, 'NL', false, null, 3]] }

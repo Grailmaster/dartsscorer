@@ -32,7 +32,7 @@ D('live match', () => {
     await A.undo(id); expect(A.waiting(m(id))).toBe(false); await A.redo(id); expect(A.waiting(m(id))).toBe(true)
     await A.nextLeg(id); await throwAll(id, LOSE)
     await Promise.all([A.confirmMatch(id), A.confirmMatch(id)])
-    expect([m(id).status, m(id).finalSeq]).toEqual(['final', 1]); expect(eloTable(S.get().players, S.get().matches).rating.get('a')).toBe(1512)
+    expect([m(id).status, m(id).finalSeq]).toEqual(['final', 1]); expect(eloTable(S.get().players, S.get().matches).rating.get('a')).toBe(1540)
   })
   it('B09/B14 a correction in a cup changes ratings and archives the final', async () => {
     const c = createCompetition('Cup', 'cup', S.get().players.map(p => ({ id: p.id, name: p.name, elo: 1500 })), { rules: R(), rated: true }, 1, 1)
@@ -56,16 +56,20 @@ D('archive', () => {
     const cut = sheets.map(s => s.name === 'AssetChunks' ? { ...s, rows: s.rows.slice(0, -1) } : s); expect(() => fromSheets(cut)).toThrow('AssetChunks')
     const bent = sheets.map(s => s.name === 'Darts' ? { ...s, rows: s.rows.map((r, i) => i === 1 ? r.map((c, j) => j === 6 ? 'S1' : c) : r) } : s); expect(() => fromSheets(bent)).toThrow('changed or damaged')
     await S.replaceAll(back.data); expect(m(id).darts.length).toBe(2); expect((await S.previousDataset())!.data.players.length).toBe(5)
+    // A backup from before the wider Elo scale is converted once, not twice.
+    const { eloScale: _, ...meta } = S.dataset().meta, before = { ...S.dataset(), meta, players: S.get().players.map(p => ({ ...p, startElo: 1650 })), comps: S.get().comps.map(c => ({ ...c, entries: c.entries.map(e => ({ ...e, elo: 1350 })) })) }
+    const up = S.rescale(before); expect(new Set(up.players.map(p => p.startElo))).toEqual(new Set([2800])); expect(up.comps[0].entries[0].elo).toBe(1800); expect(S.rescale(up)).toBe(up)
+    await S.replaceAll(before); expect(S.get().players[0].startElo).toBe(2800); const again = fromSheets(toSheets(S.dataset(), 's2', 'test')); await S.replaceAll(again.data); expect(S.get().players[0].startElo).toBe(2800)
   })
 })
 D('player list', () => {
   it('template, second import and errors (B13)', () => {
     const s = readXlsx(writeXlsx([TEMPLATE])), g = guess(s), one = plan(s[0], g, 'seedRank', [], 0)
-    expect(one.map(r => [r.name, Math.round(r.player!.startElo), r.player!.active])).toEqual([['Falcon 23g', 1530, true], ['Nova 24g', 1500, true], ['Orion 22g', 1350, false]])
+    expect(one.map(r => [r.name, Math.round(r.player!.startElo), r.player!.active])).toEqual([['Falcon 23g', 2400, true], ['Nova 24g', 2300, true], ['Orion 22g', 1800, false]])
     expect(plan(s[0], g, 'seedRank', one.map(r => r.player!), 0).map(r => r.status)).toEqual(['update', 'update', 'update'])
     const own: Sheet = { name: 'S', rows: [['Player Name', 'First 9Avg', 'No.1', 'No. 5', 'Min', '20/19 Rate', 'Colour'], ['A', 60, 16, 15, 18, 52, 'red'], ['B', 60, 12, 14, 21, 48, 'blue'], ['C', 50, 12, null, null, 60, null], ['D', null, null, null, null, null, null]] }, og = guess([own]), first = plan(own, og, 'combined', [], 0)
-    expect(first.map(r => Math.round(r.player!.startElo))).toEqual([1650, 1500, 1350, 1500]); expect(first[0].player!.legacy).toEqual({ first9: 60, ones: 16, fives: 15, fewest: 18, hit2019: 52 }); expect(unused(own, og)).toEqual(['Colour'])
-    const kept = first.map(r => ({ ...r.player!, startElo: 1400 })); expect(plan(own, og, 'combined', kept, 0, new Set([kept[0].id])).map(r => Math.round(r.player!.startElo))).toEqual([1400, 1500, 1350, 1400])
+    expect(first.map(r => Math.round(r.player!.startElo))).toEqual([2800, 2300, 1800, 2300]); expect(first[0].player!.legacy).toEqual({ first9: 60, ones: 16, fives: 15, fewest: 18, hit2019: 52 }); expect(unused(own, og)).toEqual(['Colour'])
+    const kept = first.map(r => ({ ...r.player!, startElo: 1400 })); expect(plan(own, og, 'combined', kept, 0, new Set([kept[0].id])).map(r => Math.round(r.player!.startElo))).toEqual([1400, 2300, 1800, 1400])
     const grips = (v: (string | number | null)[]): Sheet => ({ name: 'S', rows: [['Player Name', 'Grip'], ...v.map((g, i) => ['G' + i, g])] }), g1 = grips([3, 5, null, 7]), gm = guess([g1]), in1 = plan(g1, gm, 'none', [], 0)
     expect(in1.map(r => r.player!.grip)).toEqual([3, 5, undefined, undefined]); expect(in1[3].message).toContain('1 to 5')
     const edited = in1.map(r => ({ ...r.player!, grip: 4 })), in2 = plan(grips([3, null, 2, 4]), gm, 'none', edited, 0); expect(in2.map(r => r.player!.grip)).toEqual([4, 4, 4, 4]); expect(in2[0].message).toContain('list: 3')

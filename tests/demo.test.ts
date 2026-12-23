@@ -15,7 +15,7 @@ import { ORDER } from '../src/ui/board'
 
 const A = ['Falcon', 'Nova', 'Orion', 'Comet', 'Raven', 'Titan', 'Vortex', 'Ember', 'Atlas'], B = ['Mk1', 'Mk2', 'Pro', 'Edge', 'Slim', 'Grip', 'Zero', 'Max'], M = ['Northfield', 'Oakline', 'Silverpoint', 'Tern', 'Quarry']
 it('plays a full season, play-offs, a new season and a cup', () => {
-  const r = rng(2026), start = Date.UTC(2026, 8, 1, 17), players: Player[] = A.flatMap((a, i) => B.map((b, j): Player => ({ id: `demo-${i}-${j}`, name: `${a} ${b}`, active: true, startElo: 1650 - (300 * (i * 8 + j)) / 71, eloSource: 'estimated', brand: M[(i + j) % 5], model: a, weightG: 20 + ((i * 3 + j) % 6), shaft: ['Short', 'Medium', 'Long'][j % 3], flight: ['Standard', 'Slim'][i % 2], setups: [{ version: 1, validFrom: '2026-09-01' }], createdAt: start })))
+  const r = rng(2026), start = Date.UTC(2026, 8, 1, 17), players: Player[] = A.flatMap((a, i) => B.map((b, j): Player => ({ id: `demo-${i}-${j}`, name: `${a} ${b}`, active: true, startElo: 2800 - (1000 * (i * 8 + j)) / 71, eloSource: 'estimated', brand: M[(i + j) % 5], model: a, weightG: 20 + ((i * 3 + j) % 6), shaft: ['Short', 'Medium', 'Long'][j % 3], flight: ['Standard', 'Slim'][i % 2], setups: [{ version: 1, validFrom: '2026-09-01' }], createdAt: start })))
   const skill = new Map(players.map((p, i) => [p.id, 0.36 - i * 0.0016 + (r() - 0.5) * 0.06])), matches: MatchDoc[] = []
   let clock = start, seq = 0
   const hit = (aim: Field, s: number): Field => {
@@ -48,7 +48,7 @@ it('plays a full season, play-offs, a new season and a cup', () => {
   let cup = playAll(createCompetition('Autumn Cup', 'cup', seeds().slice(0, 20), { rules, rated: true, field: 16, legsByRound: { 0: 2, 16: 2, 8: 3, 4: 3, 2: 4 } }, 5, clock)); expect(cup.status).toBe('completed')
   const nx = nextSeason(one, () => true); expect(nx.divisions.map(d => d.length)).toEqual([18, 18, 18, 18])
   let two = createCompetition('Home League', 'league', seeds(), cfg, 12, clock, nx.divisions); two.season = 2; two.parentId = one.id; two = playAll(two, 25)
-  const data: Dataset = { players, matches, comps: [one, cup, two], assets: [], settings: DEFAULTS, meta: { datasetId: 'demo', revision: 1, ancestors: [] } }
+  const data: Dataset = { players, matches, comps: [one, cup, two], assets: [], settings: DEFAULTS, meta: { datasetId: 'demo', revision: 1, ancestors: [], eloScale: 2 } }
   const bytes = writeXlsx(toSheets(data, 'demo-1', 'demo')), back = fromSheets(readXlsx(bytes)); expect(back.data.matches).toEqual(matches)
   if (process.env.DEMO) { mkdirSync('docs', { recursive: true }); writeFileSync('docs/demo-backup.xlsx', bytes); console.log(matches.reduce((n, m) => n + m.darts.length, 0), 'darts') }
 }, 60000)

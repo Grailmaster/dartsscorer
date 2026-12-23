@@ -10,6 +10,7 @@ import { driftLabel, topNote, useDerived } from './derived'
 import { facts } from './picker'
 import { MatchRow } from './play'
 import { avg3, doublesHit, empty, first9, rate2019, streak, trebleRate } from '../domain/stats'
+import { ELO_MIDDLE } from '../domain/rating'
 import type { Drift } from '../domain/drift'
 import { LineChart } from './chart'
 
@@ -70,7 +71,7 @@ async function shrink(file: File): Promise<string> {
 const SETUP: (keyof Setup & keyof Player)[] = ['model', 'weightG', 'shaft', 'flight', 'point']
 export function PlayerForm({ id }: { id?: string }) {
   const old = useStore(s => s.players.find(p => p.id === id)), d = useDerived()
-  const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(old ?? { name: '', startElo: 1500 }).filter(([, v]) => typeof v !== 'object' && v !== undefined).map(([k, v]) => [k, k === 'startElo' ? String(Math.round(Number(v))) : String(v)])))
+  const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(old ?? { name: '', startElo: ELO_MIDDLE }).filter(([, v]) => typeof v !== 'object' && v !== undefined).map(([k, v]) => [k, k === 'startElo' ? String(Math.round(Number(v))) : String(v)])))
   const [photo, setPhoto] = useState<string | null>(null), [asNew, setAsNew] = useState(true)
   const brands = useStore(s => s.players).reduce((s, p) => (p.brand ? s.add(p.brand) : s), new Set(['Target', 'Harrows', 'Caliburn', 'Winmau', 'Unicorn', 'Red Dragon', 'Mission', 'BULL’S', 'Shot', 'Loxley', 'One80', 'Designa']))
   const played = !!old && d.order.some(m => m.sides.some(s => s.playerId === id)), rated = !!d.elo.history.get(id ?? '')?.length
@@ -87,7 +88,7 @@ export function PlayerForm({ id }: { id?: string }) {
     const setup = (version: number, validFrom: string): Setup => ({ version, validFrom, model: fields.model, weightG: fields.weightG, shaft: fields.shaft, flight: fields.flight, point: fields.point })
     const last = old?.setups.at(-1), setups = !old || !last ? [setup(1, today)] : changed ? (played && asNew ? [...old.setups, setup(last.version + 1, today)] : [...old.setups.slice(0, -1), setup(last.version, last.validFrom)]) : old.setups
     const base: Player = old ?? { id: uid(), name, active: true, startElo: elo, eloSource: 'entered', setups, createdAt: now }
-    const p: Player = JSON.parse(JSON.stringify({ ...base, ...fields, name, setups, photoId, ...(rated ? {} : { startElo: old && Math.round(old.startElo) === elo ? old.startElo : elo, eloSource: old ? (Math.round(old.startElo) === elo ? old.eloSource : 'entered') : elo === 1500 ? 'estimated' : 'entered' }) }))
+    const p: Player = JSON.parse(JSON.stringify({ ...base, ...fields, name, setups, photoId, ...(rated ? {} : { startElo: old && Math.round(old.startElo) === elo ? old.startElo : elo, eloSource: old ? (Math.round(old.startElo) === elo ? old.eloSource : 'entered') : elo === ELO_MIDDLE ? 'estimated' : 'entered' }) }))
     if (await run(() => commit(() => ({ players: [p], ...(photo ? { assets: [{ id: photoId!, mime: 'image/jpeg', data: photo }], removeAssets: old?.photoId ? [old.photoId] : [] } : {}) })))) go('player/' + p.id, true)
   }
   return <Page title={old ? 'Edit dart set' : 'Add player'} up={old ? 'player/' + id : 'players'}>
@@ -128,7 +129,7 @@ export function ImportPlayers() {
     {!sheets || !map ? <Empty action={<div className="actions"><label className="button primary">Choose Excel file<input type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e => load(e.target.files?.[0])} /></label><button onClick={() => download(writeXlsx([TEMPLATE]), 'dartsscorer-players.xlsx', XLSX_MIME)}>Download template</button></div>}>Choose your Excel list. The app reads brand, model, weight, measurements, price, shafts, flights, notes, and your figures so far, such as First 9, treble and 20/19 rate. You see everything before it is saved.</Empty> : <>
       <div className="tiles"><div><small>New</small><b>{fresh.length}</b><small>{fresh.filter(r => r.player!.active).length} active</small></div><div><small>Update</small><b>{use.length - fresh.length}</b><small>Matches and status stay</small></div><div><small>Problems</small><b className={bad.length ? 'bad' : ''}>{bad.length}</b><small>Skipped</small></div></div>
       <div className="form"><Field label="Sheet"><select value={map.sheet} onChange={e => { const i = Number(e.target.value), g = guess([sheets[i]]); choose(sheets, { ...g, sheet: i }) }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></Field>
-        <Field label="Estimate start Elo from" hint={(rank === 'combined' ? 'First 9 average, with a mild weight for the 20/19 rate. Sets with few darts thrown start closer to the middle. ' : '') + 'Best set 1650, middle 1500, last 1350. Sets that have already played keep their Elo.'}><select value={rank} onChange={e => setRank(e.target.value as RankBy)}>{map.cols.first9 !== undefined && map.cols.hit2019 !== undefined && <option value="combined">First 9 and 20/19 rate</option>}{(['seedRank', 'score', 'first9', 'average'] as const).filter(k => map.cols[k] !== undefined).map(k => <option key={k} value={k}>{String(sheet!.rows[map.header]?.[map.cols[k]!] ?? TARGETS[k])}</option>)}<option value="none">Same for all: 1500</option></select></Field>
+        <Field label="Estimate start Elo from" hint={(rank === 'combined' ? 'First 9 average, with a mild weight for the 20/19 rate. Sets with few darts thrown start closer to the middle. ' : '') + 'Best set 2800, middle 2300, last 1800. Sets that have already played keep their Elo.'}><select value={rank} onChange={e => setRank(e.target.value as RankBy)}>{map.cols.first9 !== undefined && map.cols.hit2019 !== undefined && <option value="combined">First 9 and 20/19 rate</option>}{(['seedRank', 'score', 'first9', 'average'] as const).filter(k => map.cols[k] !== undefined).map(k => <option key={k} value={k}>{String(sheet!.rows[map.header]?.[map.cols[k]!] ?? TARGETS[k])}</option>)}<option value="none">Same for all: 2300</option></select></Field>
         <Choice label="Sets to import" value={only} options={[['all', 'All, with inactive sets'], ['active', 'Active only']]} onChange={setOnly} /></div>
       <button className="link" onClick={() => setAdjust(true)}>{Object.keys(map.cols).length} columns recognised. Adjust</button>
       <section><h2>What is imported</h2><dl className="facts">{filled.map(([l, n]) => <div key={l}><dt>{l}</dt><dd>{n} <small>sets</small></dd></div>)}</dl>{unused(sheet!, map).length > 0 && <p className="muted">Not imported: {unused(sheet!, map).join(', ')}</p>}</section><h2>Sets</h2><p className="muted">Tap a set to see all its values.</p>

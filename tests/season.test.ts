@@ -1,7 +1,7 @@
 import { describe as D, expect, it } from 'vitest'
 import { addEntry, allFixtures, bracketOrder, closeSeason, champion, createCompetition, dependants, entryOptions, findFixture, nextSeason, setResult, stageOf, withdraw, type Seeded } from '../src/domain/competition'
 import { circle, standings } from '../src/domain/league'
-import { eloFromRanks, eloStep, eloTable } from '../src/domain/rating'
+import { eloFromRanks, eloStep, eloTable, expected, widerElo } from '../src/domain/rating'
 import { avg3, collect, doublesHit, legRecords, merge, empty } from '../src/domain/stats'
 import type { Competition, MatchDoc, Outcome, Player } from '../src/domain/types'
 import { rng } from '../src/domain/util'
@@ -111,19 +111,24 @@ D('cup', () => {
     expect(c.stages[0].fixtures[0].outcome).toMatchObject({ kind: 'walkover', winner: 1 })
   })
 })
-const player = (id: string): Player => ({ id, name: id, active: true, startElo: 1500, eloSource: 'estimated', setups: [], createdAt: 0 })
+const player = (id: string): Player => ({ id, name: id, active: true, startElo: 2300, eloSource: 'estimated', setups: [], createdAt: 0 })
 let n = 0
 const match = (darts: string, o: Partial<MatchDoc> = {}): MatchDoc => ({ id: 'm' + ++n, rules: R(), sides: [{ playerId: 'A', name: 'A', setup: 1 }, { playerId: 'B', name: 'B', setup: 1 }], starter: 0, status: 'final', rated: true, darts: seq(darts), redo: [], ack: 0, mult: 'S', createdAt: 0, finishedAt: n, finalSeq: n, revision: 1, ...o })
 D('ratings and statistics', () => {
   it('B09 Elo and its revision', () => {
-    expect(eloStep(1500, 1500, 1)).toEqual([1512, 1488])
+    expect(eloStep(2300, 2300, 1)).toEqual([2340, 2260])
     const r = R({ start: 40, out: 'double' }), a = match('D20', { rules: { ...r, start: 501 } })
-    expect(eloTable([player('A'), player('B')], [a]).rating.get('A')).toBe(1500) // unfinished: no rating
+    expect(eloTable([player('A'), player('B')], [a]).rating.get('A')).toBe(2300) // unfinished: no rating
     const m = (d: string) => match(d), leg = 'T20 T20 T20 M M M T20 T20 T20 M M M T20 T19 D12', lose = 'M M M ' + 'T20 T20 T20 M M M T20 T20 T20 M M M T20 T19 D12'
-    expect([...eloTable([player('A'), player('B')], [m(leg)]).rating.values()]).toEqual([1512, 1488])
-    expect([...eloTable([player('A'), player('B')], [m(lose)]).rating.values()]).toEqual([1488, 1512])
+    expect([...eloTable([player('A'), player('B')], [m(leg)]).rating.values()]).toEqual([2340, 2260])
+    expect([...eloTable([player('A'), player('B')], [m(lose)]).rating.values()]).toEqual([2260, 2340])
   })
-  it('start ratings from ranks', () => { expect(eloFromRanks([50, 60, 55, 70, 40])).toEqual([1425, 1575, 1500, 1650, 1350]); expect(eloFromRanks([1])).toEqual([1500]) })
+  it('the wider scale keeps every win chance and carries old ratings over exactly', () => {
+    const old = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400)); let a = 1650, b = 1350, x = widerElo(a), y = widerElo(b)
+    expect([x, y]).toEqual([2800, 1800])
+    for (const s of [0, 1, 0, 0, 1] as const) { expect(expected(x, y)).toBeCloseTo(old(a, b), 12); const d = 24 * (s - old(a, b)); a += d; b -= d; [x, y] = eloStep(x, y, s); expect(x).toBeCloseTo(widerElo(a), 9); expect(y).toBeCloseTo(widerElo(b), 9) }
+  })
+  it('start ratings from ranks', () => { expect(eloFromRanks([50, 60, 55, 70, 40])).toEqual([2050, 2550, 2300, 2800, 1800]); expect(eloFromRanks([1])).toEqual([2300]) })
   it('A10 and A11 weighted rates', () => {
     const a = { ...empty(), points: 501, avgDarts: 15, hits: 1, tries: 4 }, b = { ...empty(), points: 300, avgDarts: 12 }
     expect(avg3(merge(a, b))).toBeCloseTo(89, 6); expect(doublesHit(a)).toBe(0.25)

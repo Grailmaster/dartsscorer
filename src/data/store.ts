@@ -2,9 +2,11 @@ import { useSyncExternalStore } from 'react'
 import * as db from './db'
 import type { Competition, MatchDoc, Player } from '../domain/types'
 import type { Rules } from '../domain/match'
+import { widerElo } from '../domain/rating'
 import { uid } from '../domain/util'
 
 export interface Asset { id: string; mime: string; data: string }
+
 export interface Settings {
   showCheckout: boolean; showTarget: boolean; animations: boolean; vibration: boolean
   showStats: boolean; scope: 'leg' | 'match'
@@ -22,12 +24,17 @@ export const DEFAULTS: Settings = {
   lastRules: { start: 501, in: 'straight', out: 'double', legsToWin: 1, setsToWin: 1 }, lastRated: true, lastPlayers: [],
 }
 /** Identity of this data set, used to compare archives from different devices. */
-export interface Meta { datasetId: string; revision: number; snapshotId?: string; ancestors: string[]; backedUpAt?: number; backedUpRevision?: number; changedAt?: number }
+export interface Meta { datasetId: string; revision: number; snapshotId?: string; ancestors: string[]; backedUpAt?: number; backedUpRevision?: number; changedAt?: number; /** Elo scale of the stored numbers. Missing means the first one. */ eloScale?: 2 }
 export interface State {
   ready: boolean; readOnly: boolean; saveError: boolean; persisted: boolean | null
   players: Player[]; comps: Competition[]; matches: MatchDoc[]; assets: Asset[]; settings: Settings; meta: Meta
 }
-const fresh = (): Meta => ({ datasetId: uid(), revision: 0, ancestors: [] })
+const fresh = (): Meta => ({ datasetId: uid(), revision: 0, ancestors: [], eloScale: 2 })
+/** Moves start Elo and tournament entries of older data to the wider scale. Ratings follow, because they are replayed. */
+export function rescale<T extends Pick<State, 'players' | 'comps' | 'meta'>>(d: T): T {
+  if (d.meta.eloScale === 2) return d
+  return { ...d, meta: { ...d.meta, eloScale: 2 }, players: d.players.map(p => ({ ...p, startElo: widerElo(p.startElo) })), comps: d.comps.map(c => ({ ...c, entries: c.entries.map(e => ({ ...e, elo: widerElo(e.elo) })) })) }
+}
 let state: State = { ready: false, readOnly: false, saveError: false, persisted: null, players: [], comps: [], matches: [], assets: [], settings: DEFAULTS, meta: fresh() }
 const subs = new Set<() => void>()
 const set = (p: Partial<State>) => { state = { ...state, ...p }; subs.forEach(f => f()) }
@@ -38,13 +45,14 @@ export function useStore<T>(pick: (s: State) => T): T {
 
 export async function load() {
   await db.open()
+  // The first tab holds the lock for as long as it is open. Others only read.
+  const writer = !navigator.locks || await new Promise<boolean>(done => { navigator.locks.request('dartsscorer-writer', { ifAvailable: true }, lock => { done(!!lock); return lock ? new Promise(() => {}) : undefined }).catch(() => done(true)) })
   const [players, comps, matches, assets, prefs] = await Promise.all([db.all<Player>('players'), db.all<Competition>('comps'), db.all<MatchDoc>('matches'), db.all<Asset>('assets'), db.all<{ id: string; value: unknown }>('prefs')])
   const p = Object.fromEntries(prefs.map(x => [x.id, x.value]))
-  set({ ready: true, players, comps, matches, assets, settings: { ...DEFAULTS, ...(p.settings as Settings) }, meta: (p.meta as Meta) ?? fresh() })
-  if (navigator.locks) navigator.locks.request('dartsscorer-writer', { ifAvailable: true }, lock => {
-    if (lock) return new Promise(() => {})
-    set({ readOnly: true })
-  }).catch(() => {})
+  const stored = { players, comps, meta: (p.meta as Meta) ?? fresh() }, now = rescale(stored)
+  // Only the tab that may write converts the stored data, in one transaction and before anything else can be saved.
+  if (now !== stored && writer) await db.write({ put: { players: now.players, comps: now.comps, prefs: [{ id: 'meta', value: now.meta }] as unknown as db.Doc[] } })
+  set({ ready: true, ...now, matches, assets, settings: { ...DEFAULTS, ...(p.settings as Settings) }, readOnly: !writer })
   if (navigator.storage?.persisted) set({ persisted: await navigator.storage.persisted() })
 }
 export async function requestPersistence() { if (navigator.storage?.persist) set({ persisted: await navigator.storage.persist() }) }
@@ -90,7 +98,7 @@ export const dataset = (): Dataset => { const { players, comps, matches, assets,
 /** Swaps the whole data set in one transaction and keeps the previous one for rollback. */
 export async function replaceAll(from: Dataset, keepOld = true) {
   // Archives from older versions lack newer settings.
-  const d = { ...from, settings: { ...DEFAULTS, ...from.settings } }
+  const d = { ...rescale(from), settings: { ...DEFAULTS, ...from.settings } }
   if (state.readOnly) throw new Error('Open in another tab. Read only.')
   await queue
   await db.write({

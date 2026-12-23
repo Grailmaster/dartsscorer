@@ -2,20 +2,26 @@ import { poolOf, replay, type Rules } from './match'
 import type { MatchDoc, Player } from './types'
 import { dayOf } from './util'
 
-export const K = 24
-export const expected = (ra: number, rb: number) => 1 / (1 + 10 ** ((rb - ra) / 400))
+/**
+ * Chess-like numbers: the spec's scale (400 points, K 24, start 1350 to 1650) stretched by 10/3 around the middle.
+ * Every win chance is the same as before; a gap of 1000 points means about 85 %.
+ */
+export const ELO_MIDDLE = 2300, ELO_SPREAD = 500, ELO_WIDTH = 4000 / 3, K = 80
+/** From the first scale (middle 1500) to the present one. */
+export const widerElo = (old: number) => ELO_MIDDLE + ((old - 1500) * 10) / 3
+export const expected = (ra: number, rb: number) => 1 / (1 + 10 ** ((rb - ra) / ELO_WIDTH))
 export function eloStep(ra: number, rb: number, score: 1 | 0.5 | 0): [number, number] {
   const d = K * (score - expected(ra, rb))
   return [ra + d, rb - d]
 }
-/** Rank-based first rating: best 1650, middle 1500, last 1350. Ties share the mean rank. */
+/** Rank-based first rating: best 2800, middle 2300, last 1800. Ties share the mean rank. */
 export function eloFromRanks(values: number[], higherIsBetter = true): number[] {
   const n = values.length
-  if (n < 2) return values.map(() => 1500)
+  if (n < 2) return values.map(() => ELO_MIDDLE)
   return values.map(v => {
     const better = values.filter(w => (higherIsBetter ? w > v : w < v)).length
     const same = values.filter(w => w === v).length
-    return 1500 + 150 * (1 - (2 * (better + (same - 1) / 2)) / (n - 1))
+    return ELO_MIDDLE + ELO_SPREAD * (1 - (2 * (better + (same - 1) / 2)) / (n - 1))
   })
 }
 
@@ -32,7 +38,7 @@ export function eloTable(players: Player[], matches: MatchDoc[], pool = poolOf({
     const w = replay(m.rules, m.starter, m.darts).winner
     if (w === undefined) continue
     const [a, b] = m.sides.map(s => s.playerId)
-    const ra = rating.get(a) ?? 1500, rb = rating.get(b) ?? 1500
+    const ra = rating.get(a) ?? ELO_MIDDLE, rb = rating.get(b) ?? ELO_MIDDLE
     const [na, nb] = eloStep(ra, rb, w === 'draw' ? 0.5 : w === 0 ? 1 : 0)
     const add = (id: string, before: number, after: number, e: number, opponent: string) => {
       rating.set(id, after)
