@@ -3,6 +3,7 @@ import { beforeAll, describe as D, expect, it } from 'vitest'
 import * as S from '../src/data/store'
 import * as A from '../src/data/actions'
 import { readXlsx, writeXlsx } from '../src/data/xlsx'
+import { byCompany } from '../src/ui/picker'
 import { fromSheets, toSheets } from '../src/data/archive'
 import type { Sheet } from '../src/data/xlsx'
 import { guess, plan, TEMPLATE, unused } from '../src/data/importList'
@@ -63,6 +64,10 @@ D('archive', () => {
   })
 })
 D('player list', () => {
+  it('sorts the picker by company, then by name', () => {
+    const l = [P('1', { name: 'T-Rob 10', brand: 'Target' }), P('2', { name: 'Zed' }), P('3', { name: 'T-Rob 9', brand: 'target' }), P('4', { name: 'W-A', brand: 'Winmau' }), P('5', { name: 'H-Z', brand: 'Harrows' })]
+    expect(l.sort(byCompany).map(p => p.id)).toEqual(['5', '3', '1', '4', '2'])
+  })
   it('template, second import and errors (B13)', () => {
     const s = readXlsx(writeXlsx([TEMPLATE])), g = guess(s), one = plan(s[0], g, 'seedRank', [], 0)
     expect(one.map(r => [r.name, Math.round(r.player!.startElo), r.player!.active])).toEqual([['Falcon 23g', 2400, true], ['Nova 24g', 2300, true], ['Orion 22g', 1800, false]])
