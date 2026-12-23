@@ -13,7 +13,7 @@ import { Board } from './board'
 import { ScoreboardSettings } from './settings'
 import { LegOverview, SideBySide } from './stats'
 import { Flag } from './flag'
-import { call, hush, thud } from './caller'
+import { call, holdOutput, hush, thud } from './caller'
 
 const lastVisit = (st: MatchState): Visit | undefined => st.legs.at(-1)?.visits.at(-1)
 /** Name for the caller: the spoken alias if the set has one. */
@@ -59,6 +59,13 @@ export function Scorer({ id }: { id: string }) {
     thud(f === 'M'); if (cfg.vibration) navigator.vibrate?.(12)
     setFlash(n => n + 1); announce(now)
   }
+  const speaks = cfg.caller !== 'off'
+  useEffect(() => {
+    if (!speaks) return
+    const hold = () => holdOutput(document.visibilityState === 'visible')
+    hold(); document.addEventListener('visibilitychange', hold)
+    return () => { document.removeEventListener('visibilitychange', hold); holdOutput(false) }
+  }, [speaks])
   const undo = () => { hush(); void run(() => A.undo(id)) }
   useEffect(() => {
     if (begun.current || !m || m.status !== 'live') return

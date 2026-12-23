@@ -16,12 +16,13 @@ function voice(): SpeechSynthesisVoice | undefined {
   const score = (v: SpeechSynthesisVoice) => (/GB/i.test(v.lang) ? 4 : 0) + (/male|daniel|arthur|george|ryan|oliver|rishi/i.test(v.name) && !/female/i.test(v.name) ? 2 : 0) + (v.localService ? 1 : 0)
   return list.find(v => v.voiceURI === wanted) ?? [...list].sort((a, b) => score(b) - score(a))[0]
 }
-export function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel() }
+export function hush() { if ('speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel() }
 export function say(text: string, style: 'normal' | 'big' = 'normal') {
   if (!('speechSynthesis' in window) || get().settings.caller === 'off') return
   const u = new SpeechSynthesisUtterance(text), v = voice()
   if (v) { u.voice = v; u.lang = v.lang } else u.lang = 'en-GB'
   u.volume = get().settings.volume; u.rate = style === 'big' ? 0.82 : 1.02; u.pitch = style === 'big' ? 1.12 : 0.95
+  if (held) audio()
   speechSynthesis.speak(u)
 }
 const mode = () => get().settings.caller
@@ -38,6 +39,23 @@ export const call = {
 
 let ctx: AudioContext | null = null
 const audio = () => { ctx ??= new AudioContext(); if (ctx.state === 'suspended') void ctx.resume(); return ctx }
+let held: { tone: OscillatorNode; gain: GainNode } | null = null
+/**
+ * Keeps the sound output open during a match. Some devices click when they close it after each spoken call.
+ * A 30 Hz tone at about -68 dB is far too quiet to hear, but unlike pure silence it counts as sound.
+ */
+export function holdOutput(on: boolean) {
+  try {
+    if (on && !held) {
+      const c = audio(), tone = c.createOscillator(), gain = c.createGain()
+      tone.frequency.value = 30; gain.gain.setValueAtTime(0, c.currentTime); gain.gain.linearRampToValueAtTime(0.0004, c.currentTime + 0.2)
+      tone.connect(gain).connect(c.destination); tone.start(); held = { tone, gain }
+    } else if (!on && held) {
+      const { tone, gain } = held, t = audio().currentTime
+      held = null; gain.gain.setTargetAtTime(0, t, 0.05); tone.stop(t + 0.4)
+    }
+  } catch { /* no audio device */ }
+}
 let noise: AudioBuffer | null = null
 function burst(freq: number, q: number, peak: number, attack: number, length: number, wobble = 0) {
   const c = audio()
