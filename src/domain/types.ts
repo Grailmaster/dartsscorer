@@ -10,7 +10,10 @@ export interface Player {
   brand?: string; model?: string; weightG?: number; tungsten?: number; lengthMm?: number; diameterMm?: number
   /** 1 = smooth, 5 = very strong grip. */
   grip?: number
-  year?: number; price?: number; flag?: string; photoId?: string; shaft?: string; flight?: string; point?: string
+  year?: number; price?: number
+  /** Country code, 'NONE' for no flag, or empty to follow the brand. */
+  flag?: string
+  photoId?: string; shaft?: string; flight?: string; point?: string
   notes?: string; alias?: string; acquiredOn?: string; retiredOn?: string; favourite?: boolean
   setups: Setup[]; legacy?: Legacy; createdAt: number
 }
@@ -26,7 +29,7 @@ export interface MatchDoc {
   compId?: string; fixtureId?: string
   /** Set on a working copy that corrects a confirmed match. */
   corrects?: string
-  history?: { darts: Dart[]; replacedAt: number }[]
+  history?: { darts: Dart[]; rules?: Rules; replacedAt: number }[]
 }
 export interface Outcome { kind: 'played' | 'walkover' | 'bye'; winner: Side | 'draw'; legs: [number, number]; sets: [number, number] }
 export interface Fixture {

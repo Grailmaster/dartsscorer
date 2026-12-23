@@ -1,5 +1,5 @@
 import { commit, get, type Commit } from './store'
-import { editDart, isStandard, replay, type Dart, type Rules } from '../domain/match'
+import { decidesNext, editDart, isStandard, replay, type Dart, type Rules } from '../domain/match'
 import { stageOf, findFixture, setResult, settle, withdraw, dependants } from '../domain/competition'
 import type { Competition, MatchDoc, Outcome, Player } from '../domain/types'
 import type { Field, Side } from '../domain/x01'
@@ -34,7 +34,16 @@ export const recordDart = (id: string, f: Field) => change(id, m => {
 /** True while a finished leg still has to be closed with "Next leg". */
 export const waiting = (m: MatchDoc) => { const st = replay(m.rules, m.starter, m.darts); return !st.over && st.legs.filter(l => l.winner !== undefined).length > m.ack }
 export const nextLeg = (id: string) => change(id, m => ({ ...m, ack: replay(m.rules, m.starter, m.darts).legs.filter(l => l.winner !== undefined).length }))
+/** Sets who throws first in the deciding leg, and closes the summary of the leg before. */
+export const startDecider = (id: string, side: Side) => change(id, m => { const st = replay(m.rules, m.starter, m.darts); return waiting(m) && decidesNext(m.rules, st.setsWon, st.setLegs) ? { ...m, rules: { ...m.rules, decider: side }, ack: m.ack + 1 } : null })
+/** Settles a drawn match with one more leg started by `side`, or by a bull-off won by `side`. */
+export const settleDraw = (id: string, how: 'extra' | 'shootout', side: Side) => change(id, m => replay(m.rules, m.starter, m.darts).winner !== 'draw' ? null : { ...m, rules: { ...m.rules, [how]: side }, ack: how === 'extra' ? m.rules.fixedLegs! : m.ack })
 export const undo = (id: string) => change(id, m => {
+  // Step back over the settlement of a drawn match before taking back a dart.
+  if (m.rules.shootout !== undefined || (m.rules.extra !== undefined && replay(m.rules, m.starter, m.darts).legs.length === m.rules.fixedLegs)) {
+    const { shootout: _s, extra: _e, ...rules } = m.rules
+    return { ...m, rules, ack: Math.min(m.ack, rules.fixedLegs! - 1) }
+  }
   if (!m.darts.length) return null
   const darts = m.darts.slice(0, -1), done = replay(m.rules, m.starter, darts).legs.filter(l => l.winner !== undefined).length
   const { target: _t, ...rest } = m
@@ -71,7 +80,7 @@ export const confirmMatch = (id: string) => commit(s => {
   const orig = m.corrects ? need(m.corrects, s.matches) : null
   const { target: _t, corrects: _c, ...base } = m
   const final: MatchDoc = orig
-    ? { ...orig, darts: m.darts, revision: orig.revision + 1, history: [...(orig.history ?? []), { darts: orig.darts, replacedAt: now }] }
+    ? { ...orig, rules: m.rules, darts: m.darts, revision: orig.revision + 1, history: [...(orig.history ?? []), { darts: orig.darts, rules: orig.rules, replacedAt: now }] }
     : { ...base, status: 'final', redo: [], mult: 'S', finishedAt: now, finalSeq: Math.max(0, ...s.matches.map(x => x.finalSeq ?? 0)) + 1 }
   out.matches = [final]
   if (orig) out.removeMatches = [id]

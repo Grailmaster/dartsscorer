@@ -1,3 +1,4 @@
+import { parseFlag } from '../domain/brands'
 import type { Cell, Sheet } from './xlsx'
 import type { Legacy, Player } from '../domain/types'
 import { ELO_MIDDLE, eloFromRanks, strength } from '../domain/rating'
@@ -74,7 +75,7 @@ export function plan(sheet: Sheet, map: Mapping, rankBy: RankBy, existing: Playe
     const pct = (n?: number) => n === undefined ? undefined : n <= 1 ? Math.round(n * 1000) / 10 : n
     const details = {
       brand: text(get(r, 'brand')), model: text(get(r, 'model')), weightG: number(get(r, 'weightG')), tungsten: pct(number(get(r, 'tungsten'))), lengthMm: number(get(r, 'lengthMm')), diameterMm: number(get(r, 'diameterMm')), grip,
-      year: number(get(r, 'year')), price: number(get(r, 'price')), flag: text(get(r, 'flag')), shaft: text(get(r, 'shaft')), flight: text(get(r, 'flight')), point: text(get(r, 'point')), notes: text(get(r, 'notes')),
+      year: number(get(r, 'year')), price: number(get(r, 'price')), flag: parseFlag(text(get(r, 'flag'))), shaft: text(get(r, 'shaft')), flight: text(get(r, 'flight')), point: text(get(r, 'point')), notes: text(get(r, 'notes')),
     }
     const known = Object.fromEntries(Object.entries(details).filter(([, v]) => v !== undefined))
     const legacy: Legacy = Object.fromEntries([

@@ -35,7 +35,9 @@ export function eloTable(players: Player[], matches: MatchDoc[], pool = poolOf({
   const rating = new Map(players.map(p => [p.id, p.startElo])), history = new Map<string, EloPoint[]>()
   for (const m of inOrder(matches)) {
     if (!m.rated || poolOf(m.rules) !== pool) continue
-    const w = replay(m.rules, m.starter, m.darts).winner
+    const st = replay(m.rules, m.starter, m.darts)
+    // One dart each at the bull says little about strength, so such a match stays a draw for Elo.
+    const w = st.over && st.legsWon[0] === st.legsWon[1] && m.rules.fixedLegs ? 'draw' : st.winner
     if (w === undefined) continue
     const [a, b] = m.sides.map(s => s.playerId)
     const ra = rating.get(a) ?? ELO_MIDDLE, rb = rating.get(b) ?? ELO_MIDDLE

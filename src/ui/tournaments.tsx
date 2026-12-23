@@ -12,6 +12,7 @@ import { nextFixture, openCount, playFixture } from './play'
 import { PlayerPicker } from './picker'
 import { RulesForm } from './rules'
 import { StatsPanel } from './stats'
+import { Flag } from './flag'
 import { Arch } from './board'
 
 const MODES = { league: 'League', roundrobin: 'Round Robin', cup: 'Cup' } as const
@@ -41,28 +42,33 @@ export function NewTournament() {
   const [schedule, setSchedule] = useState<'single' | 'double' | 'games'>('single'), [games, setGames] = useState(6)
   const [divisions, setDiv] = useState(4), [size, setSize] = useState(18), [field, setField] = useState(0), [ladder, setLadder] = useState<Record<number, number> | null>(null)
   const [seed] = useState(() => crypto.getRandomValues(new Uint32Array(1))[0])
-  const n = ids.length, auto = autoField(n), B = field && field <= auto ? field : auto
+  const [picked, setPicked] = useState<string[][]>([]), [league, setLeague] = useState(0)
+  // Leagues keep only what still fits after their number or size was changed.
+  const leagues = Array.from({ length: divisions }, (_, i) => (picked[i] ?? []).slice(0, size)), lg = Math.min(league, divisions - 1)
+  const n = mode === 'league' ? leagues.flat().length : ids.length, auto = autoField(n), B = field && field <= auto ? field : auto
   const lefts = [...(n > B ? [0] : []), ...[64, 32, 16, 8, 4, 2].filter(x => x <= B)]
   const config: CompConfig = { rules, rated, ...(mode === 'cup' ? { field: B, ...(ladder ? { legsByRound: Object.fromEntries(lefts.map(l => [l, ladder[l] ?? rules.legsToWin])) } : {}) } : { schedule: mode === 'roundrobin' && schedule === 'games' ? 'single' : schedule, games }), ...(mode === 'league' ? { divisions, size, playoffRules: { ...rules, legsToWin: 4, setsToWin: 1, fixedLegs: undefined, winByTwo: undefined } } : {}) }
   const missing = mode === 'league' ? divisions * size - n : mode === 'cup' ? 4 - n : 2 - n
-  const made = useMemo(() => { if (step < 3 || missing > 0) return null; try { return createCompetition(name.trim() || MODES[mode], mode, seeded(ids, d), config, seed, Date.now()) } catch (e) { return e instanceof Error ? e.message : String(e) } }, [step]) // eslint-disable-line
+  const made = useMemo(() => { if (step < 3 || missing > 0) return null; try { return createCompetition(name.trim() || MODES[mode], mode, seeded(mode === 'league' ? ranked : ids, d), config, seed, Date.now(), mode === 'league' ? leagues : undefined) } catch (e) { return e instanceof Error ? e.message : String(e) } }, [step]) // eslint-disable-line
   const total = plannedMatches(mode, n, config), per = legMinutes(d, cfg.minutesPerLeg)
   // A cup has n − B qualifying matches; byes shorten only the first round of the main draw.
   const range = (mode === 'cup' ? lefts.map(l => [l ? l / 2 - (l === B ? Math.max(0, B - n) : 0) : n - B, l] as const) : [[total, -1] as const]).reduce(([a, b], [k, l]) => { const legs = config.legsByRound?.[l], [x, y] = legRange(legs ? { ...rules, legsToWin: legs } : rules); return [a + k * x, b + k * y] }, [0, 0])
   const pickMode = (m: Competition['mode']) => { setMode(m); if (m === 'roundrobin') setIds(ranked.slice(0, 8)); else setIds(ranked) }
-  const league = (ds: number) => { setDiv(ds); setSize(Math.min(18, Math.max(6, Math.floor(ranked.length / ds / 2) * 2))) }
+  const setCount = (ds: number) => { setDiv(ds); setSize(Math.min(18, Math.max(6, Math.floor(ranked.length / ds / 2) * 2))) }
   const start = async () => { if (!made || typeof made === 'string') return; if (await run(() => commit(() => ({ comps: [made] })))) go('tournaments/' + made.id, true) }
+  const nextLeague = step === 1 && mode === 'league' && leagues[lg].length === size && lg < divisions - 1
   return <Page title="New tournament" up="tournaments">
     <ol className="steps">{['Format', 'Players', 'Rules', 'Preview'].map((s, i) => <li key={s} aria-current={i === step ? 'step' : undefined} className={i < step ? 'done' : ''}><button disabled={i > step} onClick={() => setStep(i)}>{s}</button></li>)}</ol>
     {step === 0 && <div className="form">
       <div className="modes">{([['league', 'League', 'Several leagues with promotion, relegation and play-offs'], ['cup', 'Cup', 'Knockout with 4 to 64 places and qualifying'], ['roundrobin', 'Round Robin', 'Everyone plays everyone in one table']] as const).map(([m, l, t]) => <button key={m} aria-pressed={mode === m} onClick={() => pickMode(m)}><b>{l}</b><small>{t}</small></button>)}</div>
       <Field label="Name"><input value={name} placeholder={MODES[mode]} maxLength={60} onChange={e => setName(e.target.value)} /></Field>
-      {mode === 'league' && <><div className="row2"><Stepper label="Leagues" value={divisions} min={2} max={8} onChange={league} /><Stepper label="Sets per league" value={size} min={6} max={30} step={2} onChange={setSize} /></div>
+      {mode === 'league' && <><div className="row2"><Stepper label="Leagues" value={divisions} min={2} max={8} onChange={setCount} /><Stepper label="Sets per league" value={size} min={6} max={30} step={2} onChange={setSize} /></div>
         <p className={missing > 0 ? 'warn' : 'muted'}>{ranked.length < divisions * size ? `${divisions * size - ranked.length} more players needed. Use fewer or smaller leagues.` : `${divisions * size} of your ${ranked.length} active sets play. The rest wait for the next season.`}</p></>}
       {mode !== 'cup' && <Choice label="Matches" value={schedule} options={mode === 'league' ? [['single', 'One round'], ['double', 'Two rounds'], ['games', 'Short season']] : [['single', 'One round'], ['double', 'Two rounds']]} onChange={v => { setSchedule(v); if (v === 'games') setRules({ ...rules, legsToWin: 2 }) }} />}
       {mode === 'league' && schedule === 'games' && <Stepper label="Matches per set" value={games} min={1} max={2 * (size - 1)} onChange={setGames} />}
     </div>}
-    {step === 1 && <><p className="muted">{n} selected{mode === 'league' ? ` · ${missing > 0 ? `${missing} more players needed` : `${-missing} on the waiting list`}` : ''}</p><div className="actions"><button onClick={() => setIds(ranked)}>Select all</button><button onClick={() => setIds([])}>Select none</button>{mode === 'cup' && [16, 32, 64].filter(x => x < ranked.length).map(x => <button key={x} onClick={() => setIds(ranked.slice(0, x))}>Top {x}</button>)}</div>
+    {step === 1 && mode === 'league' && <LeaguePicker leagues={leagues} size={size} ranked={ranked} at={lg} onAt={setLeague} onChange={setPicked} d={d} />}
+    {step === 1 && mode !== 'league' && <><p className="muted">{n} selected</p><div className="actions"><button onClick={() => setIds(ranked)}>Select all</button><button onClick={() => setIds([])}>Select none</button>{mode === 'cup' && [16, 32, 64].filter(x => x < ranked.length).map(x => <button key={x} onClick={() => setIds(ranked.slice(0, x))}>Top {x}</button>)}</div>
       <PlayerPicker multi selected={ids} onToggle={id => setIds(x => x.includes(id) ? x.filter(y => y !== id) : [...x, id])} /></>}
     {step === 2 && <><RulesForm r={rules} onChange={r => setRules(r)} tables={mode !== 'cup'} />
       <div className="form">{mode === 'cup' && <><Choice label="Main draw" value={B} options={[4, 8, 16, 32, 64].filter(x => x <= auto).map(x => [x, String(x)] as const)} onChange={setField} />
@@ -76,8 +82,20 @@ export function NewTournament() {
         : <section><h2>Seeding by Elo</h2><p className="names">{made.entries.map(e => `${e.seed} ${d.byId.get(e.id)?.name}`).join(' · ')}</p></section>}
       {mode === 'cup' && <p className="muted">{n > B ? `${made.stages[0].fixtures.length} qualifying matches in the first step, then ${B} places in the main draw.` : B > n ? `${B - n} byes for the best seeds.` : 'Every place is filled.'}</p>}
       {made.waitlist.length > 0 && <section><h2>Waiting list</h2><p className="names">{made.waitlist.map(i => d.byId.get(i)?.name).join(' · ')}</p></section>}</>)}
-    <div className="dock">{step > 0 && <button onClick={() => setStep(step - 1)}>Back</button>}{step < 3 ? <button className="primary grow" disabled={step > 0 && missing > 0 || step === 0 && mode === 'league' && ranked.length < divisions * size} onClick={() => setStep(step + 1)}>{step > 0 && missing > 0 ? `${missing} more players needed` : 'Continue'}</button> : <button className="primary grow" disabled={!made || typeof made === 'string'} onClick={start}>Start tournament</button>}</div>
+    <div className="dock">{step > 0 && <button onClick={() => setStep(step - 1)}>Back</button>}{step < 3 ? <button className="primary grow" disabled={step > 0 && missing > 0 && !nextLeague || step === 0 && mode === 'league' && ranked.length < divisions * size} onClick={() => nextLeague ? (setLeague(lg + 1), scrollTo(0, 0)) : setStep(step + 1)}>{nextLeague ? `Continue to League ${lg + 2}` : step === 1 && mode === 'league' && missing > 0 ? leagues[lg].length < size ? `Pick ${size - leagues[lg].length} more` : 'Other leagues are not full yet' : step > 0 && missing > 0 ? `${missing} more players needed` : 'Continue'}</button> : <button className="primary grow" disabled={!made || typeof made === 'string'} onClick={start}>Start tournament</button>}</div>
   </Page>
+}
+
+/** Fills one league after the other from a list by Elo. A set that is taken no longer shows up for the other leagues. */
+function LeaguePicker({ leagues, size, ranked, at, onAt, onChange, d }: { leagues: string[][]; size: number; ranked: string[]; at: number; onAt: (i: number) => void; onChange: (l: string[][]) => void; d: Derived }) {
+  const mine = leagues[at], taken = new Set(leagues.flat()), elsewhere = leagues.flatMap((l, i) => i === at ? [] : l), free = ranked.filter(x => !taken.has(x)), open = size - mine.length
+  const put = (l: string[]) => onChange(leagues.map((x, i) => i === at ? l : x))
+  const toggle = (id: string) => mine.includes(id) ? put(mine.filter(x => x !== id)) : open > 0 ? put([...mine, id]) : toast(`League ${at + 1} is full. Remove a set first.`)
+  return <><div className="chips">{leagues.map((l, i) => <button key={i} aria-pressed={i === at} onClick={() => onAt(i)}>League {i + 1} · {l.length}/{size}</button>)}</div>
+    <p className="muted">{open > 0 ? `Pick ${open} more for League ${at + 1}. ` : `League ${at + 1} is full. `}Highest Elo first. {free.length} sets are free.</p>
+    <div className="actions"><button disabled={!open || !free.length} onClick={() => put([...mine, ...free.slice(0, open)])}>Fill with highest Elo</button><button disabled={!mine.length} onClick={() => put([])}>Clear</button></div>
+    {mine.length > 0 && <p className="names">{mine.map(i => d.byId.get(i)?.name).join(' · ')}</p>}
+    <PlayerPicker key={at} multi byElo selected={mine} exclude={elsewhere} onToggle={toggle} /></>
 }
 
 function FixtureRow({ c, f, d }: { c: Competition; f: Fixture; d: Derived }) {
@@ -90,7 +108,7 @@ function FixtureRow({ c, f, d }: { c: Competition; f: Fixture; d: Derived }) {
 export function Tournament({ id }: { id: string }) {
   const c = useStore(s => s.comps.find(c => c.id === id)), child = useStore(s => s.comps.find(x => x.parentId === id)), d = useDerived()
   const cup = c?.mode === 'cup'
-  const [tab, setTab] = useState<'main' | 'fixtures' | 'entries' | 'stats' | 'rules'>('main'), [div, setDiv] = useState(0), [next, setNext] = useState<ReturnType<typeof nextSeason> | null>(null), [why, setWhy] = useState(false)
+  const [tab, setTab] = useState<'main' | 'fixtures' | 'entries' | 'stats' | 'rules'>('main'), [div, setDiv] = useState(0), [next, setNext] = useState<ReturnType<typeof nextSeason> | null>(null), [why, setWhy] = useState(false), [own, setOwn] = useState<number | null>(null)
   if (!c) return <Page title="Tournament" up="tournaments"><Empty>Tournament not found.</Empty></Page>
   const tables = c.stages.filter(s => s.type === 'table'), table = tables[Math.min(div, tables.length - 1)], D = tables.length, up = nextFixture(c), winner = champion(c), [done, count] = openCount(c)
   const change = (f: (c: Competition) => Competition) => run(() => commit(s => ({ comps: [f(s.comps.find(x => x.id === id)!)] })))
@@ -102,16 +120,18 @@ export function Tournament({ id }: { id: string }) {
     n.season = (c.season ?? 1) + 1; n.parentId = c.id; n.waitlist = next.waitlist
     if (await run(() => commit(() => ({ comps: [n] })))) { setNext(null); setDiv(0); go('tournaments/' + n.id) }
   }
+  const regroup = (divisions: string[][]) => next && setNext({ ...next, divisions, waitlist: ranked.filter(x => !divisions.flat().includes(x)), vacancies: divisions.reduce((n, l) => n + c.config.size! - l.length, 0) })
+  const ranked = [...d.byId.values()].filter(p => p.active).map(p => p.id).sort((a, b) => d.elo.rating.get(b)! - d.elo.rating.get(a)!)
   const names = (l: string[]) => l.map(i => d.byId.get(i)?.name).join(' · ') || 'None'
   return <Page title={c.name} up="tournaments">
     <p className="muted">{MODES[c.mode]}{c.season ? ` · Season ${c.season}` : ''} · {done} of {count} played</p>
     {winner && <div className="card champion"><Arch /><small>{cup ? 'Winner' : 'Champion'}</small><Avatar p={d.byId.get(winner)} size={72} /><b>{d.byId.get(winner)?.name}</b></div>}
-    {up ? <div className="card"><small>{fixtureTitle(c, up)} · {describe(up.rules ?? c.config.rules)}</small><p className="versus"><b>{d.byId.get(up.a!)?.name}</b><i>v</i><b>{d.byId.get(up.b!)?.name}</b></p><button className="primary wide" onClick={() => playFixture(c, up)}>Play next fixture</button></div>
+    {up ? <div className="card"><small>{fixtureTitle(c, up)} · {describe(up.rules ?? c.config.rules)}</small><p className="versus"><b><Flag p={d.byId.get(up.a!)} />{d.byId.get(up.a!)?.name}</b><i>v</i><b><Flag p={d.byId.get(up.b!)} />{d.byId.get(up.b!)?.name}</b></p><button className="primary wide" onClick={() => playFixture(c, up)}>Play next fixture</button></div>
       : c.mode === 'league' && !c.closed ? <button className="primary wide" onClick={close}>Close regular season</button> : null}
     {c.mode === 'league' && c.status === 'completed' && (child ? <button className="wide" onClick={() => go('tournaments/' + child.id)}>Open season {child.season}</button> : <button className="primary wide" onClick={() => { try { setNext(nextSeason(c, x => !!d.byId.get(x)?.active)) } catch (e) { toast(String(e)) } }}>Preview next season</button>)}
     <Tabs label="Tournament" value={tab} options={[['main', cup ? 'Bracket' : 'Table'], ['fixtures', 'Fixtures'], ['entries', 'Entries'], ['stats', 'Statistics'], ['rules', 'Rules']]} onChange={setTab} />
     {D > 1 && (tab === 'main' || tab === 'fixtures') && <div className="chips">{tables.map((s, i) => <button key={s.id} aria-pressed={i === div} onClick={() => setDiv(i)}>{s.name}</button>)}</div>}
-    {tab === 'main' && !cup && table && <><div className="scroll"><table className="standings"><thead><tr><th>#</th><th className="l">Player</th><th>Pts</th><th>P</th><th>W</th>{c.config.rules.fixedLegs && <th>D</th>}<th>L</th>{c.config.rules.setsToWin > 1 && <th>Sets</th>}<th>Legs</th><th>+/−</th><th>Form</th></tr></thead><tbody>{standings(c, table).map((r, _, all) => { const z = c.mode === 'league' ? zone(r.pos, all.length, table.division!, D) : r.pos === 1 ? 'champion' : ''; return <tr key={r.id} className={z + (r.withdrawn ? ' off' : '')}><td>{r.pos}</td><td className="l"><button onClick={() => go('player/' + r.id)}>{d.byId.get(r.id)?.name}</button>{r.withdrawn && <small>Withdrawn</small>}{why && r.why && <small>By {r.why}</small>}</td><td><b>{r.pts}</b></td><td>{r.p}</td><td>{r.w}</td>{c.config.rules.fixedLegs && <td>{r.d}</td>}<td>{r.l}</td>{c.config.rules.setsToWin > 1 && <td>{r.sf}:{r.sa}</td>}<td>{r.lf}:{r.la}</td><td>{signed(r.lf - r.la)}</td><td className="form5">{r.form.slice(-5).map((x, i) => <i key={i} className={x}>{x}</i>)}</td></tr> })}</tbody></table></div>
+    {tab === 'main' && !cup && table && <><div className="scroll"><table className="standings"><thead><tr><th>#</th><th className="l">Player</th><th>Pts</th><th>P</th><th>W</th>{c.config.rules.fixedLegs && <th>D</th>}<th>L</th>{c.config.rules.setsToWin > 1 && <th>Sets</th>}<th>Legs</th><th>+/−</th><th>Form</th></tr></thead><tbody>{standings(c, table).map((r, _, all) => { const z = c.mode === 'league' ? zone(r.pos, all.length, table.division!, D) : r.pos === 1 ? 'champion' : ''; return <tr key={r.id} className={z + (r.withdrawn ? ' off' : '')}><td>{r.pos}</td><td className="l"><button onClick={() => go('player/' + r.id)}><Flag p={d.byId.get(r.id)} />{d.byId.get(r.id)?.name}</button>{r.withdrawn && <small>Withdrawn</small>}{why && r.why && <small>By {r.why}</small>}</td><td><b>{r.pts}</b></td><td>{r.p}</td><td>{r.w}</td>{c.config.rules.fixedLegs && <td>{r.d}</td>}<td>{r.l}</td>{c.config.rules.setsToWin > 1 && <td>{r.sf}:{r.sa}</td>}<td>{r.lf}:{r.la}</td><td>{signed(r.lf - r.la)}</td><td className="form5">{r.form.slice(-5).map((x, i) => <i key={i} className={x}>{x}</i>)}</td></tr> })}</tbody></table></div>
       {c.mode === 'league' && <ul className="key-zones"><li className="up">Promotion</li><li className="playoffUp">Play-off</li><li className="down">Relegation</li></ul>}<button className="link" onClick={() => setWhy(!why)}>{why ? 'Hide reasons' : 'Why this rank?'}</button>
       {c.stages.filter(s => s.type === 'playoff').map(s => <section key={s.id}><h2>{s.name}</h2>{s.fixtures.map(f => <FixtureRow key={f.id} c={c} f={f} d={d} />)}</section>)}</>}
     {tab === 'main' && cup && <Bracket c={c} d={d} />}
@@ -120,8 +140,9 @@ export function Tournament({ id }: { id: string }) {
     {tab === 'stats' && <StatsPanel compId={c.id} />}
     {tab === 'rules' && <><dl className="facts">{([['Match', describe(c.config.rules)], ['Rated', c.config.rated ? 'Yes' : 'No'], ['Started', date(c.createdAt)], ...(c.mode === 'cup' ? [['Main draw', String(c.config.field)]] : [['Schedule', c.config.schedule === 'double' ? 'Two rounds' : c.config.schedule === 'games' ? `${c.config.games} matches per set` : 'One round'], ['Points', '3 for a win, 1 for a draw']]), ...(c.config.playoffRules ? [['Play-offs', describe(c.config.playoffRules)]] : []), ...Object.entries(c.config.legsByRound ?? {}).map(([l, n]) => [Number(l) ? roundName(Number(l)) : 'Qualifying', `First to ${n} legs`])] as [string, string][]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{c.notes.map((n, i) => <p key={i} className="muted">{n}</p>)}
       {!allFixtures(c).some(f => f.matchId) && <button className="danger ghost" onClick={async () => { if (await confirm({ title: 'Delete this tournament?', body: 'Nothing has been played in it.', yes: 'Delete', danger: true }) && await run(() => A.deleteComp(c.id))) go('tournaments', true) }}>Delete tournament</button>}</>}
-    {next && <Dialog title={`Season ${(c.season ?? 1) + 1}`} onClose={() => setNext(null)} actions={<button className="primary" disabled={next.vacancies > 0} onClick={create}>{next.vacancies ? `${next.vacancies} more players needed` : 'Create next season'}</button>}>
-      <h3>Promoted</h3><p>{names(next.up)}</p><h3>Relegated</h3><p>{names(next.down)}</p>{next.filled.length > 0 && <><h3>Moved up into free places</h3><p>{names(next.filled)}</p></>}{next.divisions.map((l, i) => <div key={i}><h3>League {i + 1}</h3><p className="names">{names(l)}</p></div>)}{next.waitlist.length > 0 && <><h3>Waiting list</h3><p className="names">{names(next.waitlist)}</p></>}</Dialog>}
+    {next && <Dialog title={`Season ${(c.season ?? 1) + 1}`} onClose={() => { setNext(null); setOwn(null) }} actions={<button className="primary" disabled={next.vacancies > 0} onClick={create}>{next.vacancies ? `${next.vacancies} more players needed` : 'Create next season'}</button>}>
+      <button onClick={() => setOwn(own === null ? 0 : null)}>{own === null ? 'Change the leagues' : 'Show overview'}</button>{own !== null ? <LeaguePicker leagues={next.divisions} size={c.config.size!} ranked={ranked} at={own} onAt={setOwn} onChange={regroup} d={d} /> : <>
+      <h3>Promoted</h3><p>{names(next.up)}</p><h3>Relegated</h3><p>{names(next.down)}</p>{next.filled.length > 0 && <><h3>Moved up into free places</h3><p>{names(next.filled)}</p></>}{next.divisions.map((l, i) => <div key={i}><h3>League {i + 1}</h3><p className="names">{names(l)}</p></div>)}{next.waitlist.length > 0 && <><h3>Waiting list</h3><p className="names">{names(next.waitlist)}</p></>}</>}</Dialog>}
   </Page>
 }
 function Rounds({ list, c, d }: { list: Fixture[]; c: Competition; d: Derived }) {

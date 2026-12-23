@@ -9,6 +9,12 @@ export interface Rules {
   fixedLegs?: number
   /** Deciding set needs two clear legs, with one sudden-death leg at 5–5. */
   winByTwo?: boolean
+  /** Who throws first in the deciding leg, if that was settled apart from the usual order. */
+  decider?: Side
+  /** A drawn match with fixed legs goes on for one more leg, started by this side. */
+  extra?: Side
+  /** A drawn match with fixed legs was settled by a bull-off, won by this side. */
+  shootout?: Side
 }
 /** One physical dart. t = time in ms, o = minutes east of UTC when it was thrown. */
 export interface Dart { f: Field; a?: Field; t: number; o: number }
@@ -35,6 +41,14 @@ export function legStarter(first: Side, set: number, legInSet: number): Side {
   return ((first + set + legInSet) % 2) as Side
 }
 
+/** True when the next leg decides the match and both sides have won the same number so far. */
+export function decidesNext(r: Rules, setsWon: [number, number], setLegs: [number, number]): boolean {
+  if (r.fixedLegs || (r.setsToWin === 1 && r.legsToWin === 1)) return false
+  if (setsWon[0] !== r.setsToWin - 1 || setsWon[1] !== r.setsToWin - 1) return false
+  const need = r.winByTwo && r.setsToWin > 1 && r.legsToWin === 3 ? 5 : r.legsToWin - 1
+  return setLegs[0] === need && setLegs[1] === need
+}
+
 const cache = new WeakMap<Dart[], { rules: Rules; starter: Side; state: MatchState }>()
 /** Rebuilds the full match from its darts. The dart list is the only source of truth. */
 export function replay(rules: Rules, starter: Side, darts: Dart[]): MatchState {
@@ -49,12 +63,15 @@ export function replay(rules: Rules, starter: Side, darts: Dart[]): MatchState {
   let toThrow: Side = starter
   let leg: Leg | null = null, visit: Visit | null = null
 
+  const first = (): Side => rules.fixedLegs && legsWon[0] + legsWon[1] === rules.fixedLegs && rules.extra !== undefined ? rules.extra
+    : rules.decider !== undefined && decidesNext(rules, setsWon, setLegs) ? rules.decider : legStarter(starter, set, legInSet)
+
   for (const [index, d] of darts.entries()) {
     if (over) break
     if (!leg) {
       rest = [rules.start, rules.start]
       opened = [rules.in === 'straight', rules.in === 'straight']
-      toThrow = legStarter(starter, set, legInSet)
+      toThrow = first()
       leg = { index: legs.length, set, starter: toThrow, visits: [] }
       legs.push(leg)
     }
@@ -82,9 +99,10 @@ export function replay(rules: Rules, starter: Side, darts: Dart[]): MatchState {
     leg.winner = s; leg = null
     legsWon[s]++; setLegs[s]++; legInSet++
     if (rules.fixedLegs) {
-      if (legs.length >= rules.fixedLegs) {
+      const level = legsWon[0] === legsWon[1]
+      if (legs.length >= rules.fixedLegs && !(level && rules.extra !== undefined)) {
         over = true
-        winner = legsWon[0] === legsWon[1] ? 'draw' : legsWon[0] > legsWon[1] ? 0 : 1
+        winner = level ? rules.shootout ?? 'draw' : legsWon[0] > legsWon[1] ? 0 : 1
       }
     } else {
       const deciding = rules.setsToWin > 1 && setsWon[0] === rules.setsToWin - 1 && setsWon[1] === rules.setsToWin - 1
@@ -98,7 +116,7 @@ export function replay(rules: Rules, starter: Side, darts: Dart[]): MatchState {
         else { set++; legInSet = 0; setLegs = [0, 0] }
       }
     }
-    toThrow = legStarter(starter, set, legInSet)
+    toThrow = first()
     if (!over) { rest = [rules.start, rules.start]; opened = [rules.in === 'straight', rules.in === 'straight'] }
   }
   const state: MatchState = {

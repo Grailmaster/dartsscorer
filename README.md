@@ -33,3 +33,8 @@ Publish the contents of `dist/` on any HTTPS address. Moving to another address 
 - Photos are stored at 900 pixels. The original file is not kept.
 - The caller uses the English voice of the device. No recorded number pack is included.
 - Not built yet: Swiss, groups, World Championship calculator, Cricket, drills, bots, set comparison, brand logos, confidence intervals, saved filters, choice of table columns, and statistics filters for division, round, set-up version and starter.
+
+## Tied matches, flags and statistics
+
+- Before a deciding leg the app asks who throws first: bull-off, usual order or drawing lots. A drawn match with a fixed number of legs can stay a draw, go on for one leg, or be settled at the bull. For Elo a match settled at the bull stays a draw.
+- The flag of a dart set follows its brand (`src/domain/brands.ts`) unless another one is chosen. Flag images: [flag-icons](https://github.com/lipis/flag-icons), MIT licence, Copyright (c) 2013 Panayiotis Lipiridis.

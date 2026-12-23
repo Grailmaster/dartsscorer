@@ -11,6 +11,7 @@ import { facts } from './picker'
 import { MatchRow } from './play'
 import { avg3, doublesHit, empty, first9, rate2019, streak, trebleRate } from '../domain/stats'
 import { ELO_MIDDLE } from '../domain/rating'
+import { BRANDS, brandFlag, COUNTRIES, countryName, NO_FLAG } from '../domain/brands'
 import type { Drift } from '../domain/drift'
 import { LineChart } from './chart'
 
@@ -73,7 +74,7 @@ export function PlayerForm({ id }: { id?: string }) {
   const old = useStore(s => s.players.find(p => p.id === id)), d = useDerived()
   const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(old ?? { name: '', startElo: ELO_MIDDLE }).filter(([, v]) => typeof v !== 'object' && v !== undefined).map(([k, v]) => [k, k === 'startElo' ? String(Math.round(Number(v))) : String(v)])))
   const [photo, setPhoto] = useState<string | null>(null), [asNew, setAsNew] = useState(true)
-  const brands = useStore(s => s.players).reduce((s, p) => (p.brand ? s.add(p.brand) : s), new Set(['Target', 'Harrows', 'Caliburn', 'Winmau', 'Unicorn', 'Red Dragon', 'Mission', 'BULL’S', 'Shot', 'Loxley', 'One80', 'Designa']))
+  const brands = useStore(s => s.players).reduce((s, p) => (p.brand ? s.add(p.brand) : s), new Set(BRANDS))
   const played = !!old && d.order.some(m => m.sides.some(s => s.playerId === id)), rated = !!d.elo.history.get(id ?? '')?.length
   const text = (k: string, l: string, type = 'text', more = {}) => <Field label={l}><input type={type} inputMode={type === 'number' ? 'decimal' : undefined} step="any" value={f[k] ?? ''} onChange={e => setF({ ...f, [k]: e.target.value })} {...more} /></Field>
   const n = (k: string) => f[k]?.trim() ? Number(f[k]) : undefined, s = (k: string) => f[k]?.trim() || undefined
@@ -84,7 +85,7 @@ export function PlayerForm({ id }: { id?: string }) {
     if (get().players.some(p => p.id !== id && norm(p.name) === norm(name))) return toast('This name is taken. Add the weight or model to tell the sets apart.')
     const elo = Number(f.startElo); if (!(elo > 0)) return toast('Start Elo must be a positive number.')
     const now = Date.now(), today = new Date().toISOString().slice(0, 10), photoId = photo ? uid() : old?.photoId
-    const fields = { brand: s('brand'), model: s('model'), weightG: n('weightG'), tungsten: n('tungsten'), lengthMm: n('lengthMm'), diameterMm: n('diameterMm'), grip: n('grip'), year: n('year'), price: n('price'), flag: s('flag')?.toUpperCase(), shaft: s('shaft'), flight: s('flight'), point: s('point'), notes: s('notes'), alias: s('alias'), acquiredOn: s('acquiredOn') }
+    const fields = { brand: s('brand'), model: s('model'), weightG: n('weightG'), tungsten: n('tungsten'), lengthMm: n('lengthMm'), diameterMm: n('diameterMm'), grip: n('grip'), year: n('year'), price: n('price'), flag: s('flag'), shaft: s('shaft'), flight: s('flight'), point: s('point'), notes: s('notes'), alias: s('alias'), acquiredOn: s('acquiredOn') }
     const setup = (version: number, validFrom: string): Setup => ({ version, validFrom, model: fields.model, weightG: fields.weightG, shaft: fields.shaft, flight: fields.flight, point: fields.point })
     const last = old?.setups.at(-1), setups = !old || !last ? [setup(1, today)] : changed ? (played && asNew ? [...old.setups, setup(last.version + 1, today)] : [...old.setups.slice(0, -1), setup(last.version, last.validFrom)]) : old.setups
     const base: Player = old ?? { id: uid(), name, active: true, startElo: elo, eloSource: 'entered', setups, createdAt: now }
@@ -95,13 +96,14 @@ export function PlayerForm({ id }: { id?: string }) {
     <div className="form">
       <div className="profile">{photo ? <img className="photo" src={photo} alt="New" /> : <Avatar p={old} size={96} />}<label className="button">{old?.photoId || photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" hidden onChange={async e => { const x = e.target.files?.[0]; if (x) try { setPhoto(await shrink(x)) } catch { toast('This picture could not be read.') } }} /></label></div>
       {text('name', 'Name', 'text', { maxLength: 60, autoFocus: !old })}
-      <div className="row2">{text('brand', 'Brand', 'text', { list: 'brands' })}{text('model', 'Model')}</div><datalist id="brands">{[...brands].map(b => <option key={b} value={b} />)}</datalist>
+      <div className="row2">{text('brand', 'Brand', 'text', { list: 'brands' })}{text('model', 'Model')}</div><datalist id="brands">{[...brands].sort((a, b) => a.localeCompare(b)).map(b => <option key={b} value={b} />)}</datalist>
+      <Field label="Flag"><select value={f.flag ?? ''} onChange={e => setF({ ...f, flag: e.target.value })}><option value="">{brandFlag(f.brand) ? `From the brand: ${countryName(brandFlag(f.brand))}` : 'None known for this brand'}</option><optgroup label="Often used">{COUNTRIES.slice(0, 6).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</optgroup><optgroup label="Others">{COUNTRIES.slice(6).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</optgroup><option value={NO_FLAG}>No flag</option></select></Field>
       <div className="row2">{text('weightG', 'Weight (g)', 'number')}{text('tungsten', 'Tungsten (%)', 'number')}</div>
       <Choice label="Grip, from 1 (smooth) to 5 (very grippy)" value={f.grip ?? ''} options={[['', '–'], ...['1', '2', '3', '4', '5'].map(g => [g, g] as const)]} onChange={v => setF({ ...f, grip: v })} />
       <div className="row2">{text('shaft', 'Shaft')}{text('flight', 'Flight')}</div>
       <div className="row2">{text('point', 'Point')}{text('startElo', rated ? 'Start Elo (fixed)' : 'Start Elo', 'number', { disabled: rated })}</div>
       {played && changed && <Choice label="Equipment has changed" value={asNew ? 'new' : 'fix'} options={[['new', 'New set-up from today'], ['fix', 'Correct a mistake']]} onChange={v => setAsNew(v === 'new')} />}
-      <details><summary>More details</summary><div className="form"><div className="row2">{text('lengthMm', 'Length (mm)', 'number')}{text('diameterMm', 'Diameter (mm)', 'number')}</div><div className="row2">{text('year', 'Year', 'number')}{text('price', 'Price (€)', 'number')}</div><div className="row2">{text('acquiredOn', 'Acquired on', 'date')}{text('flag', 'Flag (country code)', 'text', { maxLength: 2 })}</div>{text('alias', 'Name for the caller')}<Field label="Notes"><textarea rows={3} value={f.notes ?? ''} onChange={e => setF({ ...f, notes: e.target.value })} /></Field></div></details>
+      <details><summary>More details</summary><div className="form"><div className="row2">{text('lengthMm', 'Length (mm)', 'number')}{text('diameterMm', 'Diameter (mm)', 'number')}</div><div className="row2">{text('year', 'Year', 'number')}{text('price', 'Price (€)', 'number')}</div><div className="row2">{text('acquiredOn', 'Acquired on', 'date')}</div>{text('alias', 'Name for the caller')}<Field label="Notes"><textarea rows={3} value={f.notes ?? ''} onChange={e => setF({ ...f, notes: e.target.value })} /></Field></div></details>
     </div>
     <div className="dock"><button className="primary grow" onClick={save}>Save</button></div>
   </Page>

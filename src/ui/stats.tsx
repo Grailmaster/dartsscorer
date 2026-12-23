@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../data/store'
-import { avg3, BINS, collect, doublesHit, empty, first12, first9, legRecords, OVER, rate2019, streak, trebleRate, matchStats, type Agg } from '../domain/stats'
+import { avg3, share, BINS, collect, doublesHit, empty, first12, first9, legRecords, OVER, rate2019, streak, trebleRate, matchStats, type Agg } from '../domain/stats'
 import { gripLink } from '../domain/drift'
 import { topTable } from '../domain/rating'
-import { poolOf } from '../domain/match'
+import { poolOf, replay } from '../domain/match'
 import { label, type Field as BoardField } from '../domain/x01'
 import type { MatchDoc } from '../domain/types'
 import { Avatar, Choice, Empty, Field, Page, Tabs, date, go, num, pct } from './common'
@@ -13,17 +13,21 @@ import { LineChart, type Series } from './chart'
 import { Board, ORDER } from './board'
 
 interface Metric { key: string; label: string; group: string; get: (a: Agg) => number | null; show: (v: number | null) => string; low?: boolean; n?: (a: Agg) => string }
+/** Figures that describe a set but are neither good nor bad, so no side is marked as better. */
+const NEUTRAL = /^(played|won|legsP|legsW|streak|points|darts|ton|n\d+)$/
 const r = (a: number, b: number) => (b ? a / b : null), int = (v: number | null) => v === null || v === 0 ? v === 0 ? '0' : '—' : String(Math.round(v))
 const M = (group: string, key: string, label: string, get: Metric['get'], show: Metric['show'] = int, n?: Metric['n'], low?: boolean): Metric => ({ group, key, label, get, show, n, low })
 export const METRICS: Metric[] = [
   M('Results', 'played', 'Matches played', a => a.played), M('Results', 'won', 'Matches won', a => a.won), M('Results', 'winrate', 'Win rate', a => r(a.won, a.played), pct, a => `${a.won} of ${a.played}`),
-  M('Results', 'legsW', 'Legs won', a => a.legsW), M('Results', 'legrate', 'Leg win rate', a => r(a.legsW, a.legsW + a.legsL), pct, a => `${a.legsW} of ${a.legsW + a.legsL}`), M('Results', 'streak', 'Longest winning run', a => streak(a.form).longestWin),
+  M('Results', 'legsP', 'Legs played', a => a.legsW + a.legsL), M('Results', 'legsW', 'Legs won', a => a.legsW), M('Results', 'legrate', 'Leg win rate', a => r(a.legsW, a.legsW + a.legsL), pct, a => `${a.legsW} of ${a.legsW + a.legsL}`), M('Results', 'streak', 'Longest winning run', a => streak(a.form).longestWin),
   M('Throw advantage', 'holds', 'Legs held', a => r(a.holds, a.starts), pct, a => `${a.holds} of ${a.starts} own starts`), M('Throw advantage', 'breaks', 'Legs broken', a => r(a.breaks, a.oppStarts), pct, a => `${a.breaks} of ${a.oppStarts} rival starts`), M('Throw advantage', 'decider', 'Deciding legs won', a => r(a.decW, a.decW + a.decL), pct, a => `${a.decW} of ${a.decW + a.decL}`),
   M('Scoring', 'avg', '3-dart average', avg3, v => num(v), a => `${a.points} points, ${a.avgDarts} darts (a bust counts as three)`), M('Scoring', 'f9', 'First 9 average', first9, v => num(v), a => `${a.f9Darts / 9} legs without a bust`), M('Scoring', 'f12', 'First 12 average', first12, v => num(v), a => `${a.f12Darts / 12} legs`),
+  M('Scoring', 'points', 'Points scored', a => a.points, v => (v ?? 0).toLocaleString('en-GB')),
   M('Scoring', 'bestVisit', 'Best visit', a => a.bestVisit || null), M('Scoring', 'bestLeg', 'Best leg average', a => a.bestLeg || null, v => num(v)), M('Scoring', 'bestMatch', 'Best match average', a => a.bestMatch || null, v => num(v)), M('Scoring', 'dpl', 'Darts per won leg', a => r(a.winDarts, a.legsW), v => num(v, 1), undefined, true), M('Scoring', 'fewest', 'Shortest leg (darts)', a => a.fewest || null, int, undefined, true),
   M('Finishing', 'doubles', 'Doubles hit', doublesHit, pct, a => `${a.hits} of ${a.tries} known attempts, ${a.knownVisits} of ${a.chanceVisits} visits recorded`), M('Finishing', 'cov', 'Checkout visits won', a => r(a.coWon, a.coOpp), pct, a => `${a.coWon} of ${a.coOpp} chances`), M('Finishing', 'high', 'High finish', a => a.highOut || null), M('Finishing', 'ton', '100+ checkouts', a => a.outs100), M('Finishing', 'busts', 'Bust rate', a => r(a.busts, a.visits), pct, a => `${a.busts} of ${a.visits} visits`, true),
   ...OVER.map((o, i) => M('High visits', 'o' + o, o === 180 ? '180s' : `${o}+ visits`, a => a.over[i], int, a => a.visits ? `${((100 * a.over[i]) / a.visits).toFixed(1)} per 100 visits` : '')),
-  M('Fields', 'treble', 'Treble rate', trebleRate, pct), M('Fields', 'r2019', '20/19 rate', rate2019, pct), M('Fields', 'darts', 'Darts thrown', a => a.darts), M('Fields', 'aim', 'Hits on recorded targets', a => r(a.aimedHit, a.aimed), pct, a => `${a.aimedHit} of ${a.aimed} aimed darts`),
+  M('Fields', 'r2019', '20/19 rate', rate2019, pct), M('Fields', 't2019', 'T20/T19 rate', a => share(a, f => f === 'T20' || f === 'T19'), pct), M('Fields', 'treble', 'Treble rate', trebleRate, pct), M('Fields', 'miss', 'Miss rate', a => share(a, f => f === 'M'), pct, undefined, true), M('Fields', 'bull', 'Bull and 25 rate', a => share(a, f => f === 'SB' || f === 'DB'), pct), M('Fields', 'darts', 'Darts thrown', a => a.darts), M('Fields', 'aim', 'Hits on recorded targets', a => r(a.aimedHit, a.aimed), pct, a => `${a.aimedHit} of ${a.aimed} aimed darts`),
+  ...Array.from({ length: 20 }, (_, i) => M('Numbers', 'n' + (i + 1), `${i + 1} rate`, a => share(a, f => f.slice(1) === String(i + 1)), pct)),
 ]
 const GROUPS = [...new Set(METRICS.map(m => m.group))]
 
@@ -46,11 +50,30 @@ export function StatBlock({ a }: { a: Agg }) {
   const max = Math.max(...a.bins, 1), [scoring, setScoring] = useState(false), fields = scoring ? a.scoringFields : a.fields, top = Math.max(...Object.values(fields), 1), total = Object.values(fields).reduce((x, y) => x + y, 0)
   const dbl = Object.entries(a.doubles).sort((x, y) => y[1][1] - x[1][1])
   const heat = (f: BoardField) => { const n = fields[f] ?? 0; return n ? 0.12 + 0.88 * (n / top) : 0 }
-  return <>{GROUPS.map(g => <section key={g}><h2>{g}</h2><dl className="facts wide">{METRICS.filter(m => m.group === g).map(m => <div key={m.key}><dt>{m.label}{m.n && <small>{m.n(a)}</small>}</dt><dd>{m.show(m.get(a))}</dd></div>)}</dl>
+  return <>{GROUPS.filter(g => g !== 'Numbers').map(g => <section key={g}><h2>{g}</h2><dl className="facts wide">{METRICS.filter(m => m.group === g).map(m => <div key={m.key}><dt>{m.label}{m.n && <small>{m.n(a)}</small>}</dt><dd>{m.show(m.get(a))}</dd></div>)}</dl>
     {g === 'High visits' && <div className="bars" role="img" aria-label="Visits by score">{BINS.map((b, i) => <div key={b} title={`${b}: ${a.bins[i]} visits`}><span>{b}</span><i style={{ width: `${(100 * a.bins[i]) / max}%` }} /><b>{a.bins[i]}</b></div>)}</div>}
     {g === 'Finishing' && dbl.length > 0 && <table className="mini"><thead><tr><th>Double</th><th>Hit</th><th>Attempts</th><th>Rate</th></tr></thead><tbody>{dbl.map(([f, [h, n]]) => <tr key={f}><td>{label(f)}</td><td>{h}</td><td>{n}</td><td>{pct(h / n, 0)}</td></tr>)}</tbody></table>}
     {g === 'Fields' && total > 0 && <><Choice label="Darts" value={scoring ? 's' : 'a'} options={[['a', 'All'], ['s', 'Scoring phase']]} onChange={v => setScoring(v === 's')} /><Board heat={heat} title={f => `${label(f)}: ${fields[f] ?? 0} hits (${pct((fields[f] ?? 0) / total)})`} /><p className="muted">Brighter means more hits. The app knows the segment, not the exact point.</p><details><summary>Hits as a table</summary><div className="scroll"><table className="mini"><thead><tr><th>No.</th><th>Single</th><th>Double</th><th>Treble</th></tr></thead><tbody>{[...ORDER].sort((x, y) => y - x).map(n => <tr key={n}><td>{n}</td>{['S', 'D', 'T'].map(k => <td key={k}>{fields[k + n] ?? 0}</td>)}</tr>)}<tr><td>Bull</td><td>{fields.SB ?? 0}</td><td>{fields.DB ?? 0}</td><td>–</td></tr><tr><td>Miss</td><td>{fields.M ?? 0}</td><td /><td /></tr></tbody></table></div></details></>}
   </section>)}</>
+}
+/** Value used to decide which side is better. Counts are compared per visit, so more matches are no advantage. */
+const worth = (m: Metric, a: Agg) => m.group === 'High visits' ? r(m.get(a) ?? 0, a.visits) : m.get(a)
+/** Every figure of two sides next to each other. The better one is marked where better has a meaning. */
+export function SideBySide({ names, a, b, match }: { names: [string, string]; a: Agg; b: Agg; /** One match only, so results over many matches are left out. */ match?: boolean }) {
+  return <table className="sides"><thead><tr><th className="l">Better value marked</th>{names.map((n, i) => <th key={i}>{n}</th>)}</tr></thead>{GROUPS.map(g => <tbody key={g}><tr className="group"><th colSpan={3} className="l">{g}</th></tr>
+    {METRICS.filter(m => m.group === g && !(match && /^(played|won|winrate|streak|bestMatch)$/.test(m.key))).map(m => { const x = worth(m, a), y = worth(m, b), best = NEUTRAL.test(m.key) || x === null || y === null || x === y ? -1 : (x > y) !== !!m.low ? 0 : 1; return <tr key={m.key}><td className="l">{m.label}</td>{[a, b].map((s, i) => <td key={i} className={best === i ? 'best' : ''}>{m.show(m.get(s))}{m.group === 'High visits' && s.visits > 0 && <small>{pct((m.get(s) ?? 0) / s.visits)}</small>}</td>)}</tr> })}</tbody>)}</table>
+}
+/** Each leg at a glance: darts, average, and the checkout or the points left. */
+export function LegOverview({ m }: { m: MatchDoc }) {
+  const legs = replay(m.rules, m.starter, m.darts).legs.filter(l => l.winner !== undefined)
+  if (!legs.length) return null
+  return <><div className="scroll"><table className="legs"><thead><tr><th className="l">Leg</th>{legs.map(l => <th key={l.index}>{m.rules.setsToWin > 1 ? `S${l.set + 1} L${legs.filter(x => x.set === l.set && x.index <= l.index).length}` : l.index + 1}</th>)}</tr></thead><tbody>{([0, 1] as const).map(s => <tr key={s}><th className="l">{m.sides[s].name}</th>{legs.map(l => { const v = l.visits.filter(x => x.side === s), a = matchStats(m, l.index)[s], won = l.winner === s; return <td key={l.index} className={won ? 'won' : ''}><b>{v.reduce((n, x) => n + x.darts.length, 0)}</b><small>Ø {num(avg3(a), 1)}</small><small>{won ? `out ${v.at(-1)!.before}` : `left ${v.at(-1)?.after ?? m.rules.start}`}</small></td> })}</tr>)}</tbody></table></div><p className="muted">Large: darts thrown. “Out” is the checkout, “left” the points still open.</p></>
+}
+function SideTab({ d, ms, first }: { d: Derived; ms: MatchDoc[]; first: string }) {
+  const played = [...d.stats].sort((x, y) => y[1].played - x[1].played).map(([id]) => id), [ids, setIds] = useState<[string, string]>([first, played.find(x => x !== first) ?? first]), all = useMemo(() => collect(ms), [ms])
+  const options = played.map(id => d.byId.get(id)).filter(p => !!p).sort((a, b) => a.name.localeCompare(b.name))
+  return <><div className="row2">{([0, 1] as const).map(i => <Field key={i} label={`Set ${i + 1}`}><select value={ids[i]} onChange={e => setIds(i ? [ids[0], e.target.value] : [e.target.value, ids[1]])}>{options.filter(p => p.id !== ids[1 - i]).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>)}</div>
+    <SideBySide names={[d.byId.get(ids[0])?.name ?? '', d.byId.get(ids[1])?.name ?? '']} a={all.get(ids[0]) ?? empty()} b={all.get(ids[1]) ?? empty()} /></>
 }
 function Table({ d, matches, compId, brand }: { d: Derived; matches: MatchDoc[]; compId?: string; brand?: string }) {
   const [view, setView] = useState<'elo' | 'top' | 'custom'>(compId ? 'custom' : 'elo'), [key, setKey] = useState('avg'), [activeOnly, setActive] = useState(false), [asc, setAsc] = useState(false), [min, setMin] = useState(0)
@@ -87,7 +110,7 @@ export function StatsPanel({ compId }: { compId: string }) {
 
 export function Stats({ tab = 'tables', id }: { tab?: string; id?: string }) {
   const d = useDerived(), [f, setF] = useState<Filter>(NONE), ms = useMemo(() => pick(d.order, f), [d, f])
-  const T = [['tables', 'All-time tables'], ['overview', 'By set'], ['records', 'Records'], ['progress', 'Progress'], ['h2h', 'Head to head'], ['me', 'All sets']] as const
+  const T = [['tables', 'All-time tables'], ['overview', 'By set'], ['compare', 'Side by side'], ['records', 'Records'], ['progress', 'Progress'], ['h2h', 'Head to head'], ['me', 'All sets']] as const
   const first = id ?? [...d.stats].sort((a, b) => b[1].played - a[1].played)[0]?.[0], who = <Field label="Dart set"><select value={first} onChange={e => go(`stats/${tab}/${e.target.value}`, true)}>{[...d.byId.values()].filter(p => d.stats.has(p.id) || p.id === first).sort((a, b) => a.name.localeCompare(b.name)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
   const mine = useMemo(() => { if (tab !== 'me') return empty(); const a = empty(); for (const x of collect(ms).values()) for (const k of ['points', 'avgDarts'] as const) a[k] += x[k]; return a }, [tab, ms])
   return <Page title="Statistics"><Tabs label="Statistics" value={tab as typeof T[number][0]} options={T} onChange={v => go('stats/' + v, true)} />
@@ -95,6 +118,7 @@ export function Stats({ tab = 'tables', id }: { tab?: string; id?: string }) {
     {tab === 'tables' && <Table d={d} matches={ms} brand={f.brand} />}
     {tab === 'records' && <Records d={d} matches={ms} />}
     {tab === 'overview' && (first ? <>{who}<StatBlock key={first} a={collect(ms).get(first) ?? empty()} /></> : <Empty>Play a match to see statistics.</Empty>)}
+    {tab === 'compare' && (d.stats.size > 1 && first ? <SideTab d={d} ms={ms} first={first} /> : <Empty>Play a match to compare two sets.</Empty>)}
     {tab === 'h2h' && (first ? <>{who}<HeadToHead id={first} ms={ms} d={d} /></> : <Empty>Play a match to see statistics.</Empty>)}
     {tab === 'me' && <>{mine.avgDarts ? <Thrower ms={ms} /> : <Empty>Play a match to see your form.</Empty>}<GripAndDrift d={d} /></>}
     {tab === 'progress' && <Progress d={d} first={first} />}
@@ -121,15 +145,16 @@ function GripAndDrift({ d }: { d: Derived }) {
 }
 function Progress({ d, first }: { d: Derived; first?: string }) {
   // A slot keeps its colour when another set is removed.
-  const [ids, setIds] = useState<(string | undefined)[]>([first, undefined, undefined, undefined]), [by, setBy] = useState<'match' | 'date'>('match'), [days, setDays] = useState(0)
+  const [ids, setIds] = useState<(string | undefined)[]>([first, undefined, undefined, undefined]), [by, setBy] = useState<'match' | 'date'>('match'), [days, setDays] = useState(0), [extra, setExtra] = useState('r2019')
   if (!first) return <Empty>Play a match to see progress.</Empty>
   const from = days ? Date.now() - days * 864e5 : 0, chosen = ids.map((id, slot) => ({ id, slot })).filter((x): x is { id: string; slot: number } => !!x.id)
   const build = (f: (m: MatchDoc[], id: string) => Series['points']) => chosen.map(x => ({ name: d.byId.get(x.id)?.name ?? '', points: f(d.order.filter(m => m.sides.some(s => s.playerId === x.id)), x.id).filter(p => p.t >= from) }))
   const per = (f: (a: Agg) => number | null) => build((ms, id) => ms.flatMap(m => { const i = m.sides.findIndex(s => s.playerId === id), v = f(matchStats(m)[i]); return v === null ? [] : [{ t: m.finishedAt!, v, note: `v ${m.sides[1 - i].name}` }] }))
   const elo = build((_, id) => (d.elo.history.get(id) ?? []).map(h => ({ t: h.t, v: h.after, note: `v ${d.byId.get(h.opponent)?.name}` })))
   const top = build((_, id) => d.top.history(id).flatMap(h => h.top.value === null ? [] : [{ t: h.t, v: h.top.value, note: topNote(h.top) }]))
-  const slots = chosen.map(x => x.slot)
+  const slots = chosen.map(x => x.slot), more = METRICS.find(m => m.key === extra)!, share100 = more.show === pct
   return <><div className="row2">{ids.map((id, i) => <Field key={i} label={`Set ${i + 1}`}><select value={id ?? ''} onChange={e => setIds(ids.map((x, j) => j === i ? e.target.value || undefined : x))}><option value="">None</option>{[...d.stats.keys()].filter(x => x === id || !ids.includes(x)).map(x => <option key={x} value={x}>{d.byId.get(x)?.name}</option>)}</select></Field>)}</div>
     <div className="row2"><Choice label="Axis" value={by} options={[['match', 'Match'], ['date', 'Date']]} onChange={setBy} /><Choice label="Range" value={days} options={[[30, '30d'], [90, '90d'], [365, '1y'], [0, 'All']]} onChange={setDays} /></div>
-    <LineChart title="Elo" series={elo} digits={0} by={by} slots={slots} /><LineChart title="TOP" series={top} by={by} slots={slots} /><LineChart title="First 9 average" series={per(first9)} by={by} slots={slots} /><LineChart title="3-dart average" series={per(avg3)} by={by} slots={slots} /><LineChart title="Doubles hit (%)" series={per(a => { const x = doublesHit(a); return x === null ? null : x * 100 })} by={by} slots={slots} /></>
+    <LineChart title="Elo" series={elo} digits={0} by={by} slots={slots} /><LineChart title="TOP" series={top} by={by} slots={slots} /><LineChart title="First 9 average" series={per(first9)} by={by} slots={slots} /><LineChart title="3-dart average" series={per(avg3)} by={by} slots={slots} /><LineChart title="Doubles hit (%)" series={per(a => { const x = doublesHit(a); return x === null ? null : x * 100 })} by={by} slots={slots} />
+    <Field label="Another statistic"><select value={extra} onChange={e => setExtra(e.target.value)}>{GROUPS.filter(g => g !== 'Results').map(g => <optgroup key={g} label={g}>{METRICS.filter(m => m.group === g).map(m => <option key={m.key} value={m.key}>{m.label}</option>)}</optgroup>)}</select></Field><LineChart title={more.label + (share100 ? ' (%)' : '')} series={per(a => { const v = more.get(a); return v === null ? null : share100 ? v * 100 : v })} by={by} slots={slots} /></>
 }

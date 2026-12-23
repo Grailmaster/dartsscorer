@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, useStore } from '../data/store'
 import * as A from '../data/actions'
-import { describe, editDart, replay, type Leg, type MatchState, type Visit } from '../domain/match'
+import { decidesNext, describe, editDart, replay, type Leg, type MatchState, type Visit } from '../domain/match'
 import { advise, canFinish, routes } from '../domain/checkout'
 import { label, parseField, points, type Field, type Side } from '../domain/x01'
 import { avg3, doublesHit, first9, matchStats } from '../domain/stats'
 import { SCORING_ABOVE } from '../domain/rating'
 import type { MatchDoc } from '../domain/types'
 import { driftLabel, useDerived } from './derived'
-import { Dialog, Icon, back, confirm, go, num, pct, run, toast, Field as Labelled } from './common'
+import { Choice, Dialog, Icon, back, confirm, go, num, pct, run, toast, Field as Labelled } from './common'
 import { Board } from './board'
 import { ScoreboardSettings } from './settings'
+import { LegOverview, SideBySide } from './stats'
+import { Flag } from './flag'
 import { call, hush, thud } from './caller'
 
 const lastVisit = (st: MatchState): Visit | undefined => st.legs.at(-1)?.visits.at(-1)
@@ -45,7 +47,7 @@ function useWakeLock(on: boolean) {
 export function Scorer({ id }: { id: string }) {
   const d = useDerived()
   const m = useStore(s => s.matches.find(x => x.id === id)), cfg = useStore(s => s.settings), saveError = useStore(s => s.saveError)
-  const [sheet, setSheet] = useState<'settings' | 'edit' | null>(null), [board, setBoard] = useState(false), [typed, setTyped] = useState('')
+  const [sheet, setSheet] = useState<'settings' | 'stats' | 'edit' | null>(null), [board, setBoard] = useState(false), [typed, setTyped] = useState('')
   const [flash, setFlash] = useState(0)
   const begun = useRef(false)
   useWakeLock(cfg.awake)
@@ -98,6 +100,7 @@ export function Scorer({ id }: { id: string }) {
       <button className="icon" aria-label="Pause and exit" onClick={leave}><Icon n="back" /></button>
       <div className="grow"><b>{m.corrects ? 'Correction' : 'In Game'}</b><small>{describe(m.rules)}</small></div>
       <button className="icon" aria-label={board ? 'Use keypad' : 'Use board'} aria-pressed={board} onClick={() => setBoard(!board)}><Icon n="play" /></button>
+      <button className="icon" aria-label="Match statistics" onClick={() => setSheet('stats')}><Icon n="chart" /></button>
       <button className="icon" aria-label="Scoreboard settings" onClick={() => setSheet('settings')}><Icon n="gear" /></button>
     </header>
     <section className="score">
@@ -106,7 +109,7 @@ export function Scorer({ id }: { id: string }) {
         const a = matchStats(m, cfg.scope === 'leg' ? (leg?.index ?? 0) : undefined)[i], sets = m.rules.setsToWin > 1
         const thrown = visits.filter(v => v.side === i).reduce((n, v) => n + v.darts.length, 0)
         return <div key={i} className={'side' + (active ? ' active' : '')} aria-current={active || undefined}>
-          <div className="who"><small className={'thrown' + (leg?.starter === i ? ' starts' : '')} aria-label={`${thrown} darts thrown in this leg${leg?.starter === i ? ', started the leg' : ''}`}><Icon n="dart" />{thrown}</small><strong className="rest" key={active ? 'a' + flash : 'i'}>{waiting || st.over ? (leg?.winner === i ? 0 : [...(leg?.visits ?? [])].reverse().find(v => v.side === i)?.after ?? m.rules.start) : st.rest[i]}</strong><span className="name">{m.sides[i].name}</span></div>
+          <div className="who"><small className={'thrown' + (leg?.starter === i ? ' starts' : '')} aria-label={`${thrown} darts thrown in this leg${leg?.starter === i ? ', started the leg' : ''}`}><Icon n="dart" />{thrown}</small><strong className="rest" key={active ? 'a' + flash : 'i'}>{waiting || st.over ? (leg?.winner === i ? 0 : [...(leg?.visits ?? [])].reverse().find(v => v.side === i)?.after ?? m.rules.start) : st.rest[i]}</strong><span className="name"><Flag p={d.byId.get(m.sides[i].playerId)} />{m.sides[i].name}</span></div>
           <div className="throws"><div className="slots">{[0, 1, 2].map(n => <span key={n} className={'cell' + (active && n === (v?.darts.length ?? 0) ? ' now' : '')}>{v?.darts[n] ? label(v.darts[n].f) : ''}</span>)}</div>
             <div className={'cell total' + (v?.outcome === 'bust' ? ' bad' : '')} aria-label="Visit score">{v ? v.outcome === 'bust' ? 'Bust' : v.scored : 0}</div></div>
           <div className="won"><div className="slots"><span className="cell">{sets ? st.setLegs[i] : st.legsWon[i]}<small>{sets ? 'Legs' : st.legsWon[i] === 1 ? 'Leg' : 'Legs'}</small></span>{sets && <span className="cell">{st.setsWon[i]}<small>Sets</small></span>}</div>
@@ -132,6 +135,7 @@ export function Scorer({ id }: { id: string }) {
     </section>
     <aside className="live"><h2>{cfg.scope === 'leg' ? 'This leg' : 'This match'}</h2><Compare m={m} leg={cfg.scope === 'leg' ? leg?.index ?? 0 : undefined} /></aside>
     {(waiting || st.over) && !sheet && <LegDialog m={m} st={st} onUndo={undo} />}
+    {sheet === 'stats' && <Dialog title="Match statistics" onClose={() => setSheet(null)}><LegOverview m={m} />{(([a, b]) => <SideBySide names={[m.sides[0].name, m.sides[1].name]} a={a} b={b} match />)(matchStats(m))}</Dialog>}
     {sheet === 'settings' && <Dialog title="Scoreboard Settings" onClose={() => setSheet(null)} actions={<button className="danger ghost" onClick={async () => { setSheet(null); if (await confirm({ title: m.corrects ? 'Discard correction?' : 'Abandon match?', body: m.corrects ? 'The confirmed result stays as it was.' : 'The darts are archived, but nothing counts.', yes: m.corrects ? 'Discard' : 'Abandon', danger: true })) { await run(() => A.abandon(id)); go(m.compId ? 'tournaments/' + m.compId : 'home', true) } }}>{m.corrects ? 'Discard correction' : 'Abandon match'}</button>}><ScoreboardSettings /></Dialog>}
     {sheet === 'edit' && <EditDialog m={m} st={st} onClose={() => setSheet(null)} />}
   </div>
@@ -151,13 +155,23 @@ function LegDialog({ m, st, onUndo }: { m: MatchDoc; st: MatchState; onUndo: () 
   const leg = st.legs.filter(l => l.winner !== undefined).at(-1)!, w = leg.winner!, v = leg.visits.at(-1)!
   const setEnd = !st.over && m.rules.setsToWin > 1 && st.setLegs[0] + st.setLegs[1] === 0
   const names = useStore(s => s.matches), impact = st.over && m.corrects ? A.correctionImpact(m) : []
-  const next = async () => { hush(); await run(() => A.nextLeg(m.id)); const n = replay(m.rules, m.starter, m.darts); call.leg((m.rules.setsToWin > 1 ? n.setLegs[0] + n.setLegs[1] : n.legs.length) + 1, called(m, n.toThrow), n.toThrow) }
+  const tied = !st.over && decidesNext(m.rules, st.setsWon, st.setLegs), drawn = st.over && st.winner === 'draw'
+  const [how, setHow] = useState<'bull' | 'order' | 'lots' | 'keep' | 'extra' | 'shootout'>(tied ? 'bull' : 'keep')
+  /** The bull-off is open until its winner is tapped, so no other button may go on. */
+  const bull = (tied && how === 'bull') || (drawn && how !== 'keep')
+  const next = async (first?: Side) => { hush(); const side = first ?? (tied && how === 'lots' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1) as Side : undefined); await run(() => drawn ? A.settleDraw(m.id, 'extra', first!) : side === undefined ? A.nextLeg(m.id) : A.startDecider(m.id, side)); const n = replay(get().matches.find(x => x.id === m.id)?.rules ?? m.rules, m.starter, m.darts); call.leg((m.rules.setsToWin > 1 ? n.setLegs[0] + n.setLegs[1] : n.legs.length) + 1, called(m, n.toThrow), n.toThrow) }
   const finish = async () => { setBusy(true); const ok = await run(() => A.confirmMatch(m.id)); if (ok) go('match/' + (m.corrects ?? m.id), true); else setBusy(false) }
   const score = m.rules.setsToWin > 1 ? st.over || setEnd ? st.setsWon : st.setLegs : st.legsWon
-  return <Dialog title={st.over ? (st.winner === 'draw' ? 'Match drawn' : `${m.sides[st.winner as Side].name} wins the match`) : `${m.sides[w].name} wins the ${setEnd ? 'set' : 'leg'}`}
-    actions={<><button onClick={onUndo}><Icon n="undo" />Undo</button>{st.over ? <button className="primary" disabled={busy} autoFocus onClick={finish}>Confirm result</button> : <button className="primary" autoFocus onClick={next}>{setEnd ? 'Next set' : 'Next leg'}</button>}</>}>
+  return <Dialog title={st.over ? (st.winner === 'draw' ? 'Match drawn' : `${m.sides[st.winner as Side].name} wins ${m.rules.shootout === undefined ? 'the match' : 'on the bull-off'}`) : `${m.sides[w].name} wins the ${setEnd ? 'set' : 'leg'}`}
+    actions={<><button onClick={onUndo}><Icon n="undo" />Undo</button>{bull ? null : st.over ? <button className="primary" disabled={busy} autoFocus={!drawn} onClick={finish}>Confirm result</button> : <button className="primary" autoFocus={!tied} onClick={() => next()}>{setEnd ? 'Next set' : 'Next leg'}</button>}</>}>
     <p className="bigscore">{score[0]}<i>:</i>{score[1]}</p>
     <p className="center">Checkout <b className="gold">{v.before}</b> with {v.darts.map(d => label(d.f)).join(' · ')} · {leg.visits.filter(x => x.side === w).reduce((n, x) => n + x.darts.length, 0)} darts</p>
+    {tied && <div className="settle"><Choice label="Final leg: who throws first?" value={how} options={[['bull', 'Bull-off'], ['order', 'Usual order'], ['lots', 'Draw lots']]} onChange={setHow} />
+      {how === 'order' && <p className="muted">{m.sides[st.toThrow].name} throws first.</p>}</div>}
+    {drawn && <div className="settle"><Choice label="How should the draw end?" value={how} options={[['keep', 'Keep the draw'], ['extra', 'One final leg'], ['shootout', 'Bull-off']]} onChange={setHow} />
+      {how === 'shootout' && <p className="muted">The closest dart to the bull wins the match. For Elo it stays a draw.</p>}</div>}
+    {bull && <div className="settle"><p>{how === 'shootout' ? 'Who won the bull-off?' : 'Throw one dart each at the bull. The closest throws first. Who won?'}</p><div className="actions">{([0, 1] as const).map(i => <button key={i} className="primary" onClick={() => how === 'shootout' ? run(() => A.settleDraw(m.id, 'shootout', i)) : next(i)}>{m.sides[i].name}</button>)}</div></div>}
+    {st.over && st.legs.length > 1 && <LegOverview m={m} />}
     <Compare m={m} leg={st.over && st.legs.length > 1 ? undefined : leg.index} />
     {impact.length > 0 && <p className="warn">This changes who went through. {impact.length} later match{impact.length > 1 ? 'es' : ''} will be archived and must be played again: {impact.map(i => { const x = names.find(q => q.id === i); return x ? `${x.sides[0].name} v ${x.sides[1].name}` : '' }).join(', ')}.</p>}
   </Dialog>

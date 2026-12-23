@@ -1,5 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useStore } from '../data/store'
+import { Flag } from './flag'
+import { flagOf } from '../domain/brands'
 import type { Player } from '../domain/types'
 
 /* Navigation by address hash, so that Back works on Android. */
@@ -56,7 +58,8 @@ const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 
 export function Avatar({ p, size = 44 }: { p?: Player; size?: number }) {
   const src = useStore(s => p?.photoId ? s.assets.find(a => a.id === p.photoId)?.data : undefined)
   const t = (p?.brand ?? p?.name ?? '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
-  return <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.36, background: src ? undefined : `oklch(0.42 0.07 ${hue(p?.brand ?? p?.name ?? '')})` }} aria-hidden="true">{src ? <img src={src} alt="" /> : t}</span>
+  const face = <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.36, background: src ? undefined : `oklch(0.42 0.07 ${hue(p?.brand ?? p?.name ?? '')})` }} aria-hidden="true">{src ? <img src={src} alt="" /> : t}</span>
+  return flagOf(p) ? <span className="badged">{face}<Flag p={p} /></span> : face
 }
 export const num = (v: number | null | undefined, d = 2) => v === null || v === undefined ? '—' : v.toFixed(d)
 export const pct = (v: number | null | undefined, d = 1) => v === null || v === undefined ? '—' : (v * 100).toFixed(d) + '%'
