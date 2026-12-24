@@ -9,12 +9,18 @@ import { label, parseField } from '../domain/x01'
 import { uid } from '../domain/util'
 import { Choice, Dialog, Field, Page, Stepper, Tabs, Toggle, confirm, download, go, run, toast } from './common'
 import { bestVoice, call, say, voices } from './caller'
-import { play, RECORDINGS } from './crowd'
-import type { Sound } from '../domain/crowd'
+import { ALL, addRecordings, play, recording } from './crowd'
+import { SOUNDS } from '../domain/crowd'
 
 declare const __VERSION__: string
 export const save = (p: Partial<Cfg>) => run(() => commit(() => ({ settings: p })))
-const HEAR: [Sound, string][] = [['roar-180', 'Hear 180'], ['applause-big', 'Hear big applause'], ['applause-short', 'Hear short applause'], ['crowd-laugh', 'Hear laugh'], ['crowd-aww', 'Hear near miss']]
+function Recordings() {
+  const assets = useStore(x => x.assets)
+  const add = async (files: FileList | null, only?: (typeof ALL)[number]) => { if (files?.length) await run(async () => { const r = await addRecordings([...files], only); toast(r.unknown.length ? `No sound recognised in the name: ${r.unknown.join(', ')}` : r.added.length === 1 ? 'Recording added' : `${r.added.length} recordings added`) }) }
+  return <><h4>Recordings</h4><p className="muted">Pick one or several files. Their names tell the app where they belong, for example “180” or “laugh”. They stay in your own data and reach your other devices through the sync.</p>
+    <label className="button">Add recordings<input hidden type="file" accept="audio/*" multiple onChange={e => { void add(e.target.files); e.target.value = '' }} /></label>
+    <ul className="plain sounds">{ALL.map(k => { const has = recording(assets, k); return <li key={k}><span>{SOUNDS[k]}{!has && <small className="muted">No recording</small>}</span>{has && <button className="link" aria-label={`Play ${SOUNDS[k]}`} onClick={() => play(k)}>Play</button>}<label className="link">{has ? 'Replace' : 'Add'}<input hidden type="file" accept="audio/*" onChange={e => { void add(e.target.files, k); e.target.value = '' }} /></label></li> })}</ul></>
+}
 export function ScoreboardSettings() {
   const s = useStore(x => x.settings), [, tick] = useState(0)
   useEffect(() => { const f = () => tick(n => n + 1); if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', f); return () => { if ('speechSynthesis' in window) speechSynthesis.removeEventListener?.('voiceschanged', f) } }, [])
@@ -26,10 +32,7 @@ export function ScoreboardSettings() {
     {s.caller !== 'off' && <>{t('names', 'Player names')}{t('checkoutCalls', 'Checkout calls')}
       <Field label="Voice" hint={voices().length ? 'English voices this browser offers. Each browser has its own list.' : 'This browser offers no list of English voices, so it picks the voice itself.'}><select value={s.voice} onChange={e => save({ voice: e.target.value })}><option value="">Best British voice{voices().length ? ` (${bestVoice(voices())!.name})` : ''}</option>{voices().map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)}</select></Field>
       <button onClick={() => { call.score(180); if (!voices().length) toast('No English voice found on this device.') }}>Test caller</button></>}</section>
-    <section className="card"><h3>Crowd</h3>{t('crowd', 'Crowd')}{!RECORDINGS.size && <p className="muted">The recordings are still missing, so the crowd stays silent for now.</p>}
-      {s.crowd && <>{t('crowdScores', 'High scores', 'Roar for 180, applause from 140')}{t('crowdFinishes', 'Finishes', 'Applause for a checkout of 100 or more, and for the match')}{t('crowdLaugh', 'Laugh at 1, 5 and 20', 'One single of each in the same visit')}{t('crowdAww', 'Near misses', 'Bust on a finish, or two missed darts for the match')}
-        {RECORDINGS.has('crowd-ambience') && t('crowdMurmur', 'Murmur of the hall')}
-        {RECORDINGS.size > 0 && <div className="actions quiet">{HEAR.filter(([k]) => RECORDINGS.has(k)).map(([k, l]) => <button key={k} onClick={() => play(k)}>{l}</button>)}</div>}</>}</section>
+    <section className="card"><h3>Crowd</h3>{t('crowd', 'Crowd')}{s.crowd && <>{t('crowd80', 'Scores from 80 to 99')}{t('crowdScores', 'Scores from 100', 'With its own sound for 180')}{t('crowdFinishes', 'Finishes', 'Checkouts from 100, the 170 and the match')}{t('crowdLaugh', 'Laugh at 1, 5 and 20', 'One single of each in the same visit')}{t('crowdAww', 'Near misses', 'Bust on a finish, or two missed darts for the match')}{t('crowdMurmur', 'Murmur of the hall')}<Recordings /></>}</section>
     <section className="card"><h3>Visual</h3>{t('showStats', 'Show statistics')}<Choice label="Statistics scope" value={s.scope} options={[['leg', 'Current leg'], ['match', 'Whole match']]} onChange={v => save({ scope: v })} />{t('animations', 'Animations')}</section>
     <section className="card"><h3>Device</h3>{t('vibration', 'Vibration feedback')}{'wakeLock' in navigator ? t('awake', 'Keep screen awake') : <p className="muted">Keep screen awake: unavailable on this device.</p>}</section>
   </div>
