@@ -52,7 +52,7 @@ export function PlayerDetail({ id }: { id: string }) {
     if (await confirm({ title: `Retire ${p.name}?`, body: <>{c.length ? <p>It is withdrawn from {c.map(x => x.name).join(', ')}. In tables its results no longer count, and in cups the opponent goes through.</p> : <p>It no longer appears when you choose players.</p>}<p>History, Elo and records stay.</p></>, yes: 'Retire player', danger: true })) await run(() => A.retire(id))
   }
   return <Page title={p.name} up="players" actions={<button onClick={() => go(`player/${id}/edit`)}>Edit</button>}>
-    <div className="profile"><Avatar p={p} size={96} /><div><p>{facts(p) || 'No details yet'}</p><p className="muted">{p.active ? rank ? `Elo rank ${rank} of active sets` : '' : `Retired${p.retiredOn ? ' ' + date(Date.parse(p.retiredOn)) : ''}`}</p></div></div>
+    <div className="profile"><Avatar p={p} size={96} /><div><p>{[facts({ ...p, tungsten: undefined }), p.tungsten && `${p.tungsten}% tungsten`].filter(Boolean).join(' · ') || 'No details yet'}</p><p className="muted">{p.active ? rank ? `Elo rank ${rank} of active sets` : '' : `Retired${p.retiredOn ? ' ' + date(Date.parse(p.retiredOn)) : ''}`}</p></div></div>
     <div className="tiles four"><div><small>Elo</small><b>{Math.round(d.elo.rating.get(id)!)}</b><small>{hist.length ? `${signed(hist.at(-1)!.after - p.startElo)} since start` : p.eloSource === 'estimated' ? 'Estimated' : 'Start value'}</small></div>
       <div><small>TOP</small><b>{num(t?.value, 1)}</b><small>{topNote(t)}</small></div>
       <div><small>Doubles</small><b>{pct(doublesHit(a), 0)}</b><small>{a.tries ? `${a.hits} of ${a.tries}` : 'No attempts yet'}</small></div>

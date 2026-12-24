@@ -5,7 +5,7 @@ import { norm } from '../domain/util'
 import { driftLabel, useDerived } from './derived'
 import { Avatar, Empty, Icon, num } from './common'
 
-export const facts = (p: Player) => [p.brand, p.model !== p.name ? p.model : undefined, p.weightG ? `${p.weightG} g` : undefined].filter(Boolean).join(' · ')
+export const facts = (p: Player) => [p.brand, p.model !== p.name ? p.model : undefined, p.weightG ? `${p.weightG} g` : undefined, p.tungsten ? `${p.tungsten}%` : undefined].filter(Boolean).join(' · ')
 const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 /** By company, then by name. Sets without a company come last. */
 export const byCompany = (a: Player, b: Player) => Number(!a.brand) - Number(!b.brand) || order.compare(a.brand ?? '', b.brand ?? '') || order.compare(a.name, b.name)
