@@ -47,8 +47,8 @@ export async function play(sound: Sound) {
 }
 export function react(r: Reaction | null) { const s = get().settings; if (r && s.crowd && s[r.group]) void play(r.sound) }
 
-/** Quiet murmur of the hall during a match. Returns the way to end it. */
-export function murmur(): () => void {
+/** Quiet murmur of the hall that fades in, and out again after some seconds. Returns the way to end it early. */
+export function murmur(seconds: number): () => void {
   let end = () => {}, off = false
   const a = recording(get().assets, 'hall')
   if (a) try {
@@ -57,7 +57,8 @@ export function murmur(): () => void {
       const c = audio(), source = c.createBufferSource(), gain = c.createGain()
       source.buffer = r.buffer; source.loop = true; gain.gain.setValueAtTime(0, c.currentTime); gain.gain.setTargetAtTime(r.gain * get().settings.volume * 0.12, c.currentTime, 0.8)
       source.connect(gain).connect(c.destination); source.start()
-      end = () => { gain.gain.setTargetAtTime(0, c.currentTime, 0.2); source.stop(c.currentTime + 1.2) }
+      const until = c.currentTime + seconds; gain.gain.setTargetAtTime(0, until - 2.5, 0.7); source.stop(until + 1)
+      end = () => { const t = c.currentTime; if (t > until - 2.5) return; gain.gain.cancelScheduledValues(t); gain.gain.setTargetAtTime(0, t, 0.5); source.stop(t + 3) }
     }).catch(() => {})
   } catch { /* no audio device */ }
   return () => { off = true; end() }

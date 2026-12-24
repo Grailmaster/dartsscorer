@@ -34,3 +34,17 @@ export function reaction(m: Pick<MatchDoc, 'rules' | 'starter' | 'darts'>): Reac
   const won = replay(m.rules, m.starter, [...m.darts.slice(0, first + i), { ...m.darts[first + i], f: routes(left, 1, m.rules.out)[0][0] }])
   return won.over ? r('aww', 'crowdAww') : null
 }
+
+/**
+ * Names the moment for which the hall murmurs, or '' for silence: the start of the match, and every visit
+ * in which a checkout would win the set or the match. Within one visit the name stays the same.
+ */
+export function murmurFor(m: Pick<MatchDoc, 'rules' | 'starter' | 'darts'>): string {
+  if (!m.darts.length) return 'start'
+  const st = replay(m.rules, m.starter, m.darts), s = st.toThrow, leg = st.legs.at(-1)
+  const route = st.over || !st.opened[s] ? undefined : routes(st.rest[s], st.dartsLeft, m.rules.out)[0]
+  if (!route) return ''
+  const last = m.darts[m.darts.length - 1], won = replay(m.rules, m.starter, [...m.darts, ...route.map(f => ({ ...last, f, a: undefined }))])
+  if (!won.over && won.setsWon[s] === st.setsWon[s]) return ''
+  return `${leg?.winner === undefined ? leg?.index : 'next'}/${leg?.visits.filter(v => v.outcome !== 'open').length}`
+}

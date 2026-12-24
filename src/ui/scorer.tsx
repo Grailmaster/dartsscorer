@@ -15,7 +15,7 @@ import { LegOverview, SideBySide } from './stats'
 import { Flag } from './flag'
 import { call, holdOutput, hush, thud } from './caller'
 import { murmur, prepareCrowd, quiet, react } from './crowd'
-import { reaction } from '../domain/crowd'
+import { murmurFor, reaction } from '../domain/crowd'
 
 const lastVisit = (st: MatchState): Visit | undefined => st.legs.at(-1)?.visits.at(-1)
 /** Name for the caller: the spoken alias if the set has one. */
@@ -68,15 +68,14 @@ export function Scorer({ id }: { id: string }) {
     hold(); document.addEventListener('visibilitychange', hold)
     return () => { document.removeEventListener('visibilitychange', hold); holdOutput(false) }
   }, [speaks])
-  const murmurs = cfg.crowd && cfg.crowdMurmur
+  const moment = cfg.crowd && cfg.crowdMurmur && m?.status === 'live' && !A.waiting(m) ? murmurFor(m) : ''
   useEffect(() => { if (cfg.crowd) prepareCrowd() }, [cfg.crowd])
   useEffect(() => {
-    if (!murmurs) return
-    let end = () => {}
-    const turn = () => { end(); end = document.visibilityState === 'visible' ? murmur() : () => {} }
-    turn(); document.addEventListener('visibilitychange', turn)
-    return () => { document.removeEventListener('visibilitychange', turn); end() }
-  }, [murmurs])
+    if (!moment || document.visibilityState !== 'visible') return
+    const end = murmur(moment === 'start' ? 10 : 12), hidden = () => { if (document.visibilityState !== 'visible') end() }
+    document.addEventListener('visibilitychange', hidden)
+    return () => { document.removeEventListener('visibilitychange', hidden); end() }
+  }, [moment])
   const undo = () => { hush(); quiet(); void run(() => A.undo(id)) }
   useEffect(() => {
     if (begun.current || !m || m.status !== 'live') return

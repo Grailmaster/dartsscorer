@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { reaction, soundOf } from '../src/domain/crowd'
+import { murmurFor, reaction, soundOf } from '../src/domain/crowd'
 import { levelling, wav } from '../src/ui/crowd'
 import type { Field } from '../src/domain/x01'
 import type { Rules } from '../src/domain/match'
@@ -39,4 +39,17 @@ test('recordings get one loudness and a valid WAV header', () => {
   const tone = (a: number) => Float32Array.from({ length: 8000 }, (_, i) => a * Math.sin(i / 5))
   expect(levelling(tone(0.1), 8000) * 0.1).toBeCloseTo(levelling(tone(0.5), 8000) * 0.5, 3); expect(levelling(new Float32Array(10), 8000)).toBe(1)
   const w = wav(tone(1), 8000); expect(w.length).toBe(16044); expect(String.fromCharCode(...w.slice(0, 4), ...w.slice(8, 12))).toBe('RIFFWAVE')
+})
+test('the hall murmurs at the start and when a checkout would win the set or the match', () => {
+  const at = (fields: string, rules: Partial<Rules> = {}) => murmurFor({ rules: { ...R, start: 201 as never, ...rules }, starter: 0, darts: fields ? fields.split(' ').map((f, i) => ({ id: String(i), f: f as Field, at: i })) as never : [] } as never)
+  expect(at('')).toBe('start'); expect(at('S1')).toBe('')
+  // 81 left for the first player, 201 for the second.
+  const low = 'T20 S20 S20 M M M', now = at('T20 T20 M M M M')
+  expect(at('T20 T20 M')).toBe(''); expect(now).not.toBe('')
+  // The same visit keeps its name, a lost chance ends it, and the next visit gets a new one.
+  expect(at('T20 T20 M M M M S1')).toBe(now); expect(at('T20 T20 M M M M M M')).toBe('')
+  expect(at('T20 T20 M M M M M M M M M M')).not.toBe(now)
+  // The first of two legs decides nothing; the second one does. Winning a set counts too.
+  expect(at(low, { legsToWin: 2 })).toBe(''); expect(at(low, { setsToWin: 2 })).not.toBe('')
+  expect(at(low, { in: 'double' })).toBe('')
 })
