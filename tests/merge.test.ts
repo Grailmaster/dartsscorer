@@ -31,6 +31,22 @@ D('sync merge', () => {
     const fx = allFixtures(both.comps![0]).find(x => x.id === f.id)!
     expect([fx.matchId, fx.outcome]).toEqual(['m2', lost]); expect(both.matches!.find(m => m.id === 'm1')!.status).toBe('void')
   })
+  it('a deleted tournament stays deleted with all its matches, on both sides', () => {
+    const c = createCompetition('L', 'roundrobin', ['a', 'b', 'c', 'd'].map((id, i) => ({ id, name: id, elo: 2300 - i })), { rules: R(), rated: true, schedule: 'single' }, 1, 1), of = (id: string, o: Partial<MatchDoc> = {}) => M(id, { compId: c.id, ...o }), was = base({ comps: [c], matches: [of('m1'), M('q')] }), changed = { ...c, name: 'New name' }
+    // Deleted online. This device has changed it and played on, and one match is still running.
+    const here = reconcile(L({ comps: [changed], matches: [of('m1'), of('m2', { createdAt: 9e8 }), of('live', { status: 'live' }), M('q')] }), { 'tournaments.json': {}, ...online({ matches: [M('q')] }) }, was)!
+    expect([here.removeComps, here.removeMatches!.sort(), here.comps, here.matches]).toEqual([[c.id], ['m1', 'm2'], [], []])
+    // Deleted here. The other device has changed it and played on.
+    expect(reconcile(L({ matches: [M('q')] }), online({ comps: [changed], matches: [of('m1'), of('m2'), M('q')] }), was)).toBeNull()
+    // A tournament that only one side knows is new, not deleted.
+    expect(reconcile(L({ comps: [c], matches: [of('m1')] }), { 'tournaments.json': {} }, {})).toBeNull(); expect(reconcile(L({}), online({ comps: [c] }), {})!.comps!.length).toBe(1)
+  })
+  it('archiving on one device keeps a result from the other', () => {
+    const c = createCompetition('L', 'roundrobin', ['a', 'b', 'c', 'd'].map((id, i) => ({ id, name: id, elo: 2300 - i })), { rules: R(), rated: true, schedule: 'single' }, 1, 1), f = allFixtures(c)[0], played = setResult(c, f.id, 'm1', { kind: 'played', winner: 0, legs: [1, 0], sets: [0, 0] }).comp
+    const r = reconcile(L({ comps: [{ ...c, archived: true }] }), online({ comps: [played] }), base({ comps: [c] }))!.comps![0]
+    expect([r.archived, allFixtures(r)[0].matchId]).toEqual([true, 'm1'])
+    expect(reconcile(L({ comps: [c] }), online({ comps: [{ ...c, archived: true }] }), base({ comps: [{ ...c, archived: true }] }))).toBeNull()
+  })
   it('a running match is neither sent nor lost', () => { expect(toFiles(L({ matches: [M('x', { status: 'live' })] }))).toEqual({}) })
   it('a corrected result wins over the old one', () => { const r = reconcile(L({ matches: [M('x')] }), online({ matches: [M('x', { revision: 2, status: 'void' })] }), base({ matches: [M('x')] }))!; expect(r.matches![0].revision).toBe(2); expect(reconcile(L({ matches: [M('x', { revision: 2 })] }), online({ matches: [M('x')] }), base({ matches: [M('x')] }))).toBeNull() })
   it('lists of names', () => { expect(merge3(['a', 'b'], ['a', 'b', 'c'], ['b', 'd'])).toEqual(['b', 'd', 'c']) })

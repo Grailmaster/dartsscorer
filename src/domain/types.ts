@@ -61,5 +61,7 @@ export interface Competition {
   config: CompConfig; entries: Entry[]; stages: Stage[]; waitlist: string[]
   /** League: the regular season is locked. */
   closed?: boolean
+  /** Hidden from the lists. Its matches still count. */
+  archived?: boolean
   notes: string[]
 }

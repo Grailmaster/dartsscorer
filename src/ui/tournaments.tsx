@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { commit, get, useStore } from '../data/store'
 import * as A from '../data/actions'
-import { addEntry, allFixtures, autoField, champion, closeSeason, createCompetition, entryOptions, fixtureTitle, nextRound, nextSeason, plannedMatches, roundName, withdraw, type EntryOption, type Seeded } from '../domain/competition'
+import { addEntry, autoField, champion, closeSeason, createCompetition, entryOptions, fixtureTitle, nextRound, nextSeason, plannedMatches, roundName, withdraw, type EntryOption, type Seeded } from '../domain/competition'
 import { canDraw, drawRound, lastRound, swissRounds, swissStage, swissTable } from '../domain/swiss'
 import { standings, zone } from '../domain/league'
 import { describe, legRange, replay, type Rules } from '../domain/match'
@@ -18,14 +18,28 @@ import { Arch } from './board'
 
 const MODES = { league: 'League', roundrobin: 'Round Robin', cup: 'Cup', swiss: 'Swiss' } as const
 export function Tournaments() {
-  const comps = useStore(s => s.comps), d = useDerived()
-  const row = (c: Competition) => { const [x, n] = openCount(c), w = champion(c); return <li key={c.id}><button className="item" onClick={() => go('tournaments/' + c.id)}><span className="grow"><b>{c.name}{c.season ? ` · Season ${c.season}` : ''}</b><small>{MODES[c.mode]} · {c.entries.length} sets · {w ? `Won by ${d.byId.get(w)?.name}` : `${x} of ${n} played`}</small><progress max={n} value={x} /></span><Icon n="arrow" /></button></li> }
-  const run = [...comps].sort((a, b) => b.createdAt - a.createdAt)
+  const comps = useStore(s => s.comps), d = useDerived(), [manage, setManage] = useState<string | null>(null)
+  const row = (c: Competition) => { const [x, n] = openCount(c), w = champion(c), title = c.name + (c.season ? ` · Season ${c.season}` : ''); return <li key={c.id} className="managed"><button className="item" onClick={() => go('tournaments/' + c.id)}><span className="grow"><b>{title}</b><small>{MODES[c.mode]} · {c.entries.length} sets · {w ? `Won by ${d.byId.get(w)?.name}` : `${x} of ${n} played`}</small><progress max={n} value={x} /></span></button><button className="icon" aria-label={`Archive or delete ${title}`} onClick={() => setManage(c.id)}><Icon n="more" /></button></li> }
+  const sorted = [...comps].sort((a, b) => b.createdAt - a.createdAt), run = sorted.filter(c => !c.archived), kept = sorted.filter(c => c.archived), managed = comps.find(c => c.id === manage)
   return <Page title="Tournaments" actions={<button className="primary" onClick={() => go('tournaments/new')}>New tournament</button>}>
-    {!comps.length && <Empty action={<button className="primary" onClick={() => go('tournaments/new')}>New tournament</button>}>No tournaments yet. Start a league, a cup, a Swiss tournament or a round robin.</Empty>}
+    {!run.length && <Empty action={<button className="primary" onClick={() => go('tournaments/new')}>New tournament</button>}>{kept.length ? 'All your tournaments are in the archive.' : 'No tournaments yet. Start a league, a cup, a Swiss tournament or a round robin.'}</Empty>}
     {run.some(c => c.status === 'active') && <section><h2>In progress</h2><ul className="list">{run.filter(c => c.status === 'active').map(row)}</ul></section>}
     {run.some(c => c.status === 'completed') && <section><h2>Completed</h2><ul className="list">{run.filter(c => c.status === 'completed').map(row)}</ul></section>}
+    {kept.length > 0 && <details className="archive"><summary>Archive ({kept.length})</summary><ul className="list">{kept.map(row)}</ul></details>}
+    {managed && <Manage key={managed.id} c={managed} onClose={() => setManage(null)} />}
   </Page>
+}
+/** Archive, bring back or delete one tournament. */
+function Manage({ c, onClose, onDeleted }: { c: Competition; onClose: () => void; onDeleted?: () => void }) {
+  const [sure, setSure] = useState(false), matches = useStore(s => s.matches).filter(m => m.compId === c.id), played = matches.filter(m => m.status === 'final').length, live = matches.some(m => m.status === 'live'), next = useStore(s => s.comps.find(x => x.parentId === c.id))
+  const title = c.name + (c.season ? ` · Season ${c.season}` : '')
+  const archive = async () => { onClose(); if (await run(() => A.archiveComp(c.id, !c.archived))) toast(c.archived ? 'Back in the list' : 'Moved to the archive') }
+  const remove = async () => { onClose(); if (await run(() => A.deleteComp(c.id))) { toast('Tournament deleted'); onDeleted?.() } }
+  if (sure) return <Dialog title="Delete this tournament?" onClose={onClose} actions={<>{!c.archived && <button onClick={archive}>Archive instead</button>}<button className="danger" onClick={remove}>Delete{played ? ` with ${played} ${played === 1 ? 'match' : 'matches'}` : ''}</button></>}>
+    <p><b>{title}</b></p><p>{played ? `Its ${played} played ${played === 1 ? 'match is' : 'matches are'} deleted too. Elo, TOP, statistics and records are calculated again without ${played === 1 ? 'it' : 'them'}.` : 'Nothing has been played in it.'}{live ? ' The match in progress is deleted as well.' : ''}</p>
+    {next && <p>Season {next.season} stays as it is.</p>}<p className="warn">This cannot be undone. It also applies to your other devices with sync.</p></Dialog>
+  return <Dialog title={title} onClose={onClose}><div className="manage"><button onClick={archive}>{c.archived ? 'Bring back' : 'Archive'}</button><p className="muted">{c.archived ? 'Shows it in the list again.' : 'Takes it out of the list. Its matches still count for Elo, TOP and statistics, and you can bring it back.'}</p>
+    <button className="danger ghost" onClick={() => setSure(true)}>Delete</button><p className="muted">Removes the tournament and all its matches for good.</p></div></Dialog>
 }
 
 const seeded = (ids: string[], d: Derived): Seeded[] => ids.map(id => ({ id, name: d.byId.get(id)!.name, elo: d.elo.rating.get(id)! }))
@@ -115,7 +129,7 @@ function FixtureRow({ c, f, d }: { c: Competition; f: Fixture; d: Derived }) {
 export function Tournament({ id }: { id: string }) {
   const c = useStore(s => s.comps.find(c => c.id === id)), child = useStore(s => s.comps.find(x => x.parentId === id)), d = useDerived()
   const cup = c?.mode === 'cup'
-  const [tab, setTab] = useState<'main' | 'fixtures' | 'entries' | 'stats' | 'rules'>('main'), [div, setDiv] = useState(0), [next, setNext] = useState<ReturnType<typeof nextSeason> | null>(null), [why, setWhy] = useState(false), [own, setOwn] = useState<number | null>(null), [draw, setDraw] = useState<ReturnType<typeof drawRound> | null>(null)
+  const [tab, setTab] = useState<'main' | 'fixtures' | 'entries' | 'stats' | 'rules'>('main'), [div, setDiv] = useState(0), [next, setNext] = useState<ReturnType<typeof nextSeason> | null>(null), [why, setWhy] = useState(false), [own, setOwn] = useState<number | null>(null), [draw, setDraw] = useState<ReturnType<typeof drawRound> | null>(null), [manage, setManage] = useState(false)
   if (!c) return <Page title="Tournament" up="tournaments"><Empty>Tournament not found.</Empty></Page>
   const tables = c.stages.filter(s => s.type === 'table'), table = tables[Math.min(div, tables.length - 1)], D = tables.length, up = nextFixture(c), winner = champion(c), [done, count] = openCount(c)
   const change = (f: (c: Competition) => Competition) => run(() => commit(s => ({ comps: [f(s.comps.find(x => x.id === id)!)] })))
@@ -131,8 +145,8 @@ export function Tournament({ id }: { id: string }) {
   const ranked = [...d.byId.values()].filter(p => p.active).map(p => p.id).sort((a, b) => d.elo.rating.get(b)! - d.elo.rating.get(a)!)
   const swiss = swissStage(c), ready = canDraw(c), round = swiss ? lastRound(swiss) : 0
   const names = (l: string[]) => l.map(i => d.byId.get(i)?.name).join(' · ') || 'None'
-  return <Page title={c.name} up="tournaments">
-    <p className="muted">{MODES[c.mode]}{c.season ? ` · Season ${c.season}` : ''}{swiss ? ` · Round ${round} of ${c.config.rounds}` : ''} · {done} of {count} played</p>
+  return <Page title={c.name} up="tournaments" actions={<button className="icon" aria-label="Archive or delete" onClick={() => setManage(true)}><Icon n="more" /></button>}>
+    <p className="muted">{c.archived && <em className="badge">Archived</em>}{MODES[c.mode]}{c.season ? ` · Season ${c.season}` : ''}{swiss ? ` · Round ${round} of ${c.config.rounds}` : ''} · {done} of {count} played</p>
     {winner && <div className="card champion"><Arch /><small>{cup ? 'Winner' : 'Champion'}</small><Avatar p={d.byId.get(winner)} size={72} /><b>{d.byId.get(winner)?.name}</b></div>}
     {up ? <div className="card"><small>{fixtureTitle(c, up)} · {describe(up.rules ?? c.config.rules)}</small><p className="versus"><b><Flag p={d.byId.get(up.a!)} />{d.byId.get(up.a!)?.name}</b><i>v</i><b><Flag p={d.byId.get(up.b!)} />{d.byId.get(up.b!)?.name}</b></p><button className="primary wide" onClick={() => playFixture(c, up)}>Play next fixture</button></div>
       : c.mode === 'league' && !c.closed ? <button className="primary wide" onClick={close}>Close regular season</button> : ready ? <button className="primary wide" onClick={() => setDraw(drawRound(c))}>Draw round {round + 1}</button> : null}
@@ -148,7 +162,8 @@ export function Tournament({ id }: { id: string }) {
     {tab === 'entries' && <Entries c={c} d={d} change={change} />}
     {tab === 'stats' && <StatsPanel compId={c.id} />}
     {tab === 'rules' && <><dl className="facts">{([['Match', describe(c.config.rules)], ['Rated', c.config.rated ? 'Yes' : 'No'], ['Started', date(c.createdAt)], ...(c.mode === 'cup' ? [['Main draw', String(c.config.field)]] : swiss ? [['Rounds', String(c.config.rounds)], ['Points', '1 for a win or a bye, 0.5 for a draw'], ['Equal points', 'Buchholz, leg difference, legs won, seed']] : [['Schedule', c.config.schedule === 'double' ? 'Two rounds' : c.config.schedule === 'games' ? `${c.config.games} matches per set` : 'One round'], ['Points', '3 for a win, 1 for a draw']]), ...(c.config.playoffRules ? [['Play-offs', describe(c.config.playoffRules)]] : []), ...Object.entries(c.config.legsByRound ?? {}).map(([l, n]) => [Number(l) ? roundName(Number(l)) : 'Qualifying', `First to ${n} legs`])] as [string, string][]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>{swiss && <><h3>How the rounds were drawn</h3><ul className="plain">{(swiss.draws ?? []).map(x => <li key={x.round}><b>Round {x.round}:</b> {x.round === 1 ? 'upper half against lower half by seed' : `${x.rematches.length ? `${x.rematches.length} unavoidable ${x.rematches.length > 1 ? 'rematches' : 'rematch'}` : 'no rematch'}, point differences add up to ${x.gap}`}{x.bye ? `. Bye: ${d.byId.get(x.bye)?.name}` : ''}</li>)}</ul></>}{c.notes.map((n, i) => <p key={i} className="muted">{n}</p>)}
-      {!allFixtures(c).some(f => f.matchId) && <button className="danger ghost" onClick={async () => { if (await confirm({ title: 'Delete this tournament?', body: 'Nothing has been played in it.', yes: 'Delete', danger: true }) && await run(() => A.deleteComp(c.id))) go('tournaments', true) }}>Delete tournament</button>}</>}
+</>}
+    {manage && <Manage c={c} onClose={() => setManage(false)} onDeleted={() => go('tournaments', true)} />}
     {draw && <Dialog title={`Round ${draw.draw.round}`} onClose={() => setDraw(null)} actions={<button className="primary" onClick={async () => { setDraw(null); await change(nextRound) }}>Start round {draw.draw.round}</button>}>
       <p className="muted">Points so far stand next to each name. Late entries and withdrawals are possible before you start the round.</p>{draw.draw.rematches.length > 0 && <p className="warn">A rematch cannot be avoided in this round.</p>}<Pairs c={c} fixtures={draw.fixtures} d={d} rematches={draw.draw.rematches} /></Dialog>}
     {next && <Dialog title={`Season ${(c.season ?? 1) + 1}`} onClose={() => { setNext(null); setOwn(null) }} actions={<button className="primary" disabled={next.vacancies > 0} onClick={create}>{next.vacancies ? `${next.vacancies} more players needed` : 'Create next season'}</button>}>

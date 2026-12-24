@@ -35,7 +35,7 @@ export const MatchRow = ({ m }: { m: MatchDoc }) => <button className="item" onC
 
 export function Home() {
   const live = useStore(s => A.liveMatch(s.matches)), players = useStore(s => s.players), comps = useStore(s => s.comps), meta = useStore(s => s.meta), d = useDerived()
-  const running = comps.filter(c => c.status === 'active').sort((a, b) => b.createdAt - a.createdAt), last = d.order.slice(-3).reverse()
+  const running = comps.filter(c => c.status === 'active' && !c.archived).sort((a, b) => b.createdAt - a.createdAt), last = d.order.slice(-3).reverse()
   const cloud = useSync(), synced = !!cloud.at && Date.now() - cloud.at < 7 * 864e5
   const stale = !synced && meta.revision > (meta.backedUpRevision ?? 0) + 1 && Date.now() - (meta.backedUpAt ?? Math.min(...players.map(p => p.createdAt), Date.now())) > 7 * 864e5
   return <div className="page home"><div className="hero"><Arch /><h1>Dartsscorer</h1><p>{players.length ? `${players.filter(p => p.active).length} active dart sets` : 'Your sets. Your board. Your seasons.'}</p>

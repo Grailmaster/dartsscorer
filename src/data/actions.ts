@@ -78,7 +78,9 @@ export const confirmMatch = (id: string) => commit(s => {
   if (m.status !== 'live' || !replay(m.rules, m.starter, m.darts).over) return null
   const now = Date.now(), out: Commit = {}
   const orig = m.corrects ? need(m.corrects, s.matches) : null
-  const { target: _t, corrects: _c, ...base } = m
+  const { target: _t, corrects: _c, ...own } = m, base: typeof own = { ...own }
+  // The tournament was deleted on another device during the match, so this becomes a single match.
+  if (m.compId && !s.comps.some(c => c.id === m.compId)) { delete base.compId; delete base.fixtureId }
   const final: MatchDoc = orig
     ? { ...orig, rules: m.rules, darts: m.darts, revision: orig.revision + 1, history: [...(orig.history ?? []), { darts: orig.darts, rules: orig.rules, replacedAt: now }] }
     : { ...base, status: 'final', redo: [], mult: 'S', finishedAt: now, finalSeq: Math.max(0, ...s.matches.map(x => x.finalSeq ?? 0)) + 1 }
@@ -131,6 +133,9 @@ export const retire = (id: string) => commit(s => {
 export const reactivate = (id: string) => commit(s => { const { retiredOn: _r, ...p } = s.players.find(p => p.id === id)!; return { players: [{ ...p, active: true }] } })
 export const savePlayer = (p: Player) => commit(() => ({ players: [p] }))
 export const saveComp = (c: Competition) => commit(() => ({ comps: [settle(structuredClone(c))] }))
-export const deleteComp = (id: string) => commit(s => { if (s.matches.some(m => m.compId === id)) throw new Error('This tournament has matches and cannot be deleted.'); return { removeComps: [id] } })
+/** Deletes a tournament with all its matches, also one in progress. Ratings and statistics follow from the matches that are left. */
+export const deleteComp = (id: string) => commit(s => ({ removeComps: [id], removeMatches: s.matches.filter(m => m.compId === id).map(m => m.id) }))
+/** Takes a tournament out of the lists or brings it back. Its matches count either way. */
+export const archiveComp = (id: string, on: boolean) => commit(s => { const c = s.comps.find(c => c.id === id); if (!c) return null; const { archived: _a, ...rest } = c; return { comps: [on ? { ...rest, archived: true } : rest] } })
 export const ratedByDefault = (r: Rules) => isStandard(r)
 export { stageOf }

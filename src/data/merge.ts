@@ -101,15 +101,23 @@ export function reconcile(local: Local & { lastPlayers: string[] }, theirs: File
     out.comps.push(...l.comps.filter((c, i) => c !== local.comps[i])); out.matches.push(...l.matches.filter((m, i) => m !== local.matches[i]))
   }
   const mine = toFiles(l), put = (list: Rec[], r: Rec) => { const i = list.findIndex(x => x.id === r.id); if (i < 0) list.push(r); else list[i] = r }
+  // A tournament that both sides knew and one side deleted stays deleted, with all its matches, whatever the other side changed.
+  const deleted = new Set(Object.keys(base[COMPS] ?? {}).filter(id => !mine[COMPS]?.[id] || (theirs[COMPS] && !theirs[COMPS][id])))
   for (const [path, remote] of Object.entries(theirs)) {
     const here = mine[path] ?? {}, was = base[path] ?? {}, [list, gone] = path === PLAYERS ? [out.players, null] : path === COMPS ? [out.comps, out.removeComps] : path.startsWith('matches/') ? [out.matches, out.removeMatches] : [out.assets, null]
     for (const id of new Set([...Object.keys(here), ...Object.keys(remote)])) {
       const m = here[id], t = remote[id], b = was[id]
+      if (path === COMPS && deleted.has(id)) { if (m) out.removeComps.push(id); continue }
       if (canon(m) === canon(t) || same(t, b)) continue
       if (!t) { if (gone && same(m, b)) gone.push(id); continue }
       if (!m || same(m, b)) { put(list, t); continue }
       put(list, path === COMPS ? mergeComp(b, m as Competition, t as Competition) : path === PLAYERS ? merge3(b, m, t) as Rec : path.startsWith('matches/') ? mergeMatch(m as MatchDoc, t as MatchDoc) : t)
     }
+  }
+  if (deleted.size) {
+    out.comps = out.comps.filter(c => !deleted.has(c.id)); out.matches = out.matches.filter(m => !m.compId || !deleted.has(m.compId))
+    // A running match goes on and then counts as a single match.
+    out.removeMatches = [...new Set([...out.removeMatches, ...l.matches.filter(m => m.compId && deleted.has(m.compId) && (m.status !== 'live' || m.corrects)).map(m => m.id)])]
   }
   // A set that only got its online identity has to be saved under it as well.
   for (const p of l.players) if ([...ids.values()].includes(p.id) && !out.players.some(x => x.id === p.id)) out.players.push(theirs[PLAYERS][p.id] as Player)
