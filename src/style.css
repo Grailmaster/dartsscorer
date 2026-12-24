@@ -49,6 +49,7 @@ nav button[aria-current] { color: var(--mint) }
 .item.off { opacity: .62 } .item.chosen { background: #17383f; border-radius: var(--r); box-shadow: inset 0 0 0 2px var(--mint); padding-inline: 10px }
 .item progress { width: 100%; height: 4px; margin-top: 6px; accent-color: var(--mint); border: 0; background: var(--raise); border-radius: 2px } progress::-webkit-progress-bar { background: var(--raise); border-radius: 2px } progress::-webkit-progress-value { background: var(--mint); border-radius: 2px }
 .figures { text-align: right; flex: none } .value { font-size: 19px; flex: none } .rank { width: 32px; text-align: right; color: var(--dim); flex: none } .pending .value { color: var(--dim) }
+.move { display: block; font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap } .move.up { color: var(--mint) } .move.down { color: var(--bad) } .move.new { color: var(--dim); font-weight: 500 } .since { align-items: center; flex-wrap: nowrap } .since select { flex: 0 0 auto } .since .grow { flex: 1 1 0; min-width: 0; font-size: 14px }
 .badge { font-style: normal; background: var(--raise); border-radius: 5px; padding: 1px 6px; margin-right: 6px; font-size: 13px }
 .badge.list { width: fit-content; justify-self: end; margin: 0 0 0 6px; font-size: 11px; font-weight: 400; color: var(--dim) }
 .sides .badge.list { display: block; margin-left: auto }

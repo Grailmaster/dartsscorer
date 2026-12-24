@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { avg3, share, BINS, collect, doublesHit, empty, first12, first9, legRecords, numberRate, OVER, rate2019, streak, trebleRate, matchStats, type Agg } from '../domain/stats'
+import { moves, past, type Move } from '../domain/moves'
 import { gripLink } from '../domain/drift'
 import { topTable } from '../domain/rating'
 import { poolOf, replay } from '../domain/match'
@@ -84,6 +85,13 @@ function SideTab({ d, all, first }: { d: Derived; all: Map<string, Agg>; first: 
   return <><div className="row2">{([0, 1] as const).map(i => <Field key={i} label={`Set ${i + 1}`}><select value={ids[i]} onChange={e => setIds(i ? [ids[0], e.target.value] : [e.target.value, ids[1]])}>{options.filter(p => p.id !== ids[1 - i]).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>)}</div>
     <SideBySide names={[d.byId.get(ids[0])?.name ?? '', d.byId.get(ids[1])?.name ?? '']} a={all.get(ids[0]) ?? empty()} b={all.get(ids[1]) ?? empty()} /></>
 }
+/** Rank change next to a rank: an arrow with a number, so that it does not depend on colour. */
+function MoveMark({ m }: { m?: Move }) {
+  if (m === undefined || m === 0) return null
+  if (m === 'new') return <small className="move new">New</small>
+  const n = Math.abs(m), up = m > 0
+  return <small className={'move ' + (up ? 'up' : 'down')} role="img" aria-label={`${up ? 'Up' : 'Down'} ${n} ${n === 1 ? 'rank' : 'ranks'}`}>{up ? '▲' : '▼'}{n}</small>
+}
 function Table({ d, matches, compId, brand, old }: { d: Derived; matches: MatchDoc[]; compId?: string; brand?: string; /** Start from the Excel figures. */ old?: boolean }) {
   const [view, setView] = useState<'elo' | 'top' | 'custom'>(compId ? 'custom' : 'elo'), [key, setKey] = useState('avg'), [activeOnly, setActive] = useState(false), [asc, setAsc] = useState(false), [min, setMin] = useState(0)
   const pools = [...new Set([poolOf({ start: 501, in: 'straight', out: 'double', legsToWin: 1, setsToWin: 1 }), ...d.order.filter(m => m.rated).map(m => poolOf(m.rules))])], [pool, setPool] = useState(pools[0])
@@ -95,13 +103,18 @@ function Table({ d, matches, compId, brand, old }: { d: Derived; matches: MatchD
     list.sort((a, b) => Number(b.ranked) - Number(a.ranked) || Number(a.v === null) - Number(b.v === null) || dir * ((a.v ?? 0) - (b.v ?? 0)) || b.n - a.n || a.p.name.localeCompare(b.p.name))
     let rank = 0; return list.map((x, i) => { if (!i || list[i - 1].v !== x.v) rank = i + 1; return { ...x, rank } })
   }, [d, stats, t, elo, view, met, key, activeOnly, asc, min, brand, compId])
+  const [since, setSince] = useState<'30' | '91' | 'season'>('91'), [today] = useState(() => Date.now()), season = useStore(s => s.comps.filter(c => c.mode === 'league').reduce((n, c) => Math.max(n, c.createdAt), 0))
+  const then = useMemo(() => view === 'custom' || compId || (view === 'top' && !whole) ? null : past([...d.byId.values()], d.order, since === 'season' ? season : today - +since * 864e5), [d, view, compId, whole, since, season, today])
+  const before = useMemo(() => { if (!then) return null; if (view === 'elo') return eloTable(then.players, then.matches, pool).rating; return new Map([...topTable(then.players, then.matches, window).now].map(([id, x]) => [id, x.value])) }, [then, view, pool, window])
+  const moved = useMemo(() => { if (!before) return new Map<string, Move>(); const now = new Map(rows.map(x => [x.p.id, x.ranked ? x.v : null])); return moves([...now.keys()], id => now.get(id), id => before.get(id)) }, [rows, before])
   return <>{!compId && <Choice label="Table" value={view} options={[['elo', 'Elo'], ['top', 'TOP'], ['custom', 'Custom']]} onChange={setView} />}
     <div className="tools">{view === 'custom' && <select aria-label="Statistic" value={key} onChange={e => { setKey(e.target.value); setAsc(false) }}>{GROUPS.map(g => <optgroup key={g} label={g}>{METRICS.filter(m => m.group === g).map(m => <option key={m.key} value={m.key}>{m.label}</option>)}</optgroup>)}</select>}
       {view === 'elo' && pools.length > 1 && <select aria-label="Rating pool" value={pool} onChange={e => setPool(e.target.value)}>{pools.map(p => <option key={p}>{p}</option>)}</select>}
       <select aria-label="Minimum legs" value={min} onChange={e => setMin(+e.target.value)}>{[0, 10, 30, 100].map(n => <option key={n} value={n}>{n ? `${n}+ legs` : 'Any number of legs'}</option>)}</select>
       {!compId && <button aria-pressed={activeOnly} onClick={() => setActive(!activeOnly)}>Active only</button>}<button className="flip" onClick={() => setAsc(!asc)} aria-label="Reverse order">{asc ? '↑' : '↓'}</button></div>
     {view === 'top' && <p className="muted">TOP is points per visit while scoring, corrected for your form on the day. Doubles do not count. Sets whose ± ranges overlap may be equally good.</p>}
-    <ol className="ranking">{rows.slice(0, 300).map(x => <li key={x.p.id}><button className={'item' + (x.ranked ? '' : ' pending')} onClick={() => go('stats/overview/' + x.p.id)}><span className="rank">{x.v === null || !x.ranked ? '–' : x.rank}</span><Avatar p={x.p} size={34} /><span className="grow"><b>{x.p.name}</b><small>{!x.p.active && <em className="badge">Retired</em>}{view === 'top' ? topNote(x.top) + (stats.get(x.p.id)?.tries ? ` · doubles ${pct(doublesHit(stats.get(x.p.id)!), 0)}` : '') : view === 'elo' && !x.n && x.p.eloSource === 'estimated' ? 'Estimated' : view === 'custom' && met.group !== 'Results' && fromList(key, stats.get(x.p.id)!) && stats.get(x.p.id)!.old!.darts ? `${count(stats.get(x.p.id)!.old!.darts + stats.get(x.p.id)!.darts)} darts · incl. Excel` : `${x.n} ${x.n === 1 ? 'match' : 'matches'}${view === 'custom' && fromList(key, stats.get(x.p.id)!) ? ' · incl. Excel' : ''}`}</small></span><b className="value">{view === 'elo' ? Math.round(x.v!) : view === 'top' ? num(x.v, 1) : met.show(x.v)}</b></button></li>)}</ol>
+    {then && <div className="tools since"><span className="muted grow">Arrows: ranks gained or lost since {then.start ? `your first match on ${date(then.at)}` : date(then.at)}.</span><select aria-label="Compare ranks with" value={since} onChange={e => setSince(e.target.value as typeof since)}><option value="30">1 month ago</option><option value="91">3 months ago</option>{season > 0 && <option value="season">Season start</option>}</select></div>}
+    <ol className="ranking">{rows.slice(0, 300).map(x => <li key={x.p.id}><button className={'item' + (x.ranked ? '' : ' pending')} onClick={() => go('stats/overview/' + x.p.id)}><span className="rank">{x.v === null || !x.ranked ? '–' : x.rank}<MoveMark m={moved.get(x.p.id)} /></span><Avatar p={x.p} size={34} /><span className="grow"><b>{x.p.name}</b><small>{!x.p.active && <em className="badge">Retired</em>}{view === 'top' ? topNote(x.top) + (stats.get(x.p.id)?.tries ? ` · doubles ${pct(doublesHit(stats.get(x.p.id)!), 0)}` : '') : view === 'elo' && !x.n && x.p.eloSource === 'estimated' ? 'Estimated' : view === 'custom' && met.group !== 'Results' && fromList(key, stats.get(x.p.id)!) && stats.get(x.p.id)!.old!.darts ? `${count(stats.get(x.p.id)!.old!.darts + stats.get(x.p.id)!.darts)} darts · incl. Excel` : `${x.n} ${x.n === 1 ? 'match' : 'matches'}${view === 'custom' && fromList(key, stats.get(x.p.id)!) ? ' · incl. Excel' : ''}`}</small></span><b className="value">{view === 'elo' ? Math.round(x.v!) : view === 'top' ? num(x.v, 1) : met.show(x.v)}</b></button></li>)}</ol>
     {!rows.length && <Empty>No results yet.</Empty>}</>
 }
 function Records({ d, matches, old }: { d: Derived; matches: MatchDoc[]; old?: boolean }) {
