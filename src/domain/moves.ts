@@ -2,7 +2,8 @@ import type { MatchDoc, Player } from './types'
 
 /** Ranks gained (positive) or lost, or 'new' for a set without a rank at the earlier time. */
 export type Move = number | 'new'
-const ranks = (values: [string, number][]) => new Map(values.map(([id, v]) => [id, 1 + values.filter(([, w]) => w > v).length]))
+/** Rank of every id, where a higher value ranks better and equal values share a rank. */
+export const ranks = (values: [string, number][]) => new Map(values.map(([id, v]) => [id, 1 + values.filter(([, w]) => w > v).length]))
 /** Compares two rankings of the same sets. A higher value ranks better, and sets without a value now are left out. */
 export function moves(ids: string[], now: (id: string) => number | null | undefined, before: (id: string) => number | null | undefined): Map<string, Move> {
   const list = (f: typeof now) => ids.flatMap((id): [string, number][] => { const v = f(id); return v == null ? [] : [[id, v]] })

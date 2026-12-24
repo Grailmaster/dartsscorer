@@ -55,6 +55,10 @@ export const Stepper = ({ label, value, min, max, step = 1, onChange, hint }: { 
   <div className="field"><span>{label}</span><div className="stepper"><button type="button" aria-label={`Fewer: ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - step))}>−</button><output>{value}</output><button type="button" aria-label={`More: ${label}`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + step))}>+</button></div>{hint && <small>{hint}</small>}</div>
 export const Empty = ({ children, action }: { children: ReactNode; action?: ReactNode }) => <div className="empty"><p>{children}</p>{action}</div>
 const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)
+/** Rank as the first column of a list, with gold, silver and bronze for the first three. */
+export function Rank({ n, children }: { n: number | null; children?: ReactNode }) {
+  return <span className="rank"><b className={n && n <= 3 ? 'medal m' + n : ''}>{n ?? '–'}</b>{children}</span>
+}
 export function Avatar({ p, size = 44 }: { p?: Player; size?: number }) {
   const src = useStore(s => p?.photoId ? s.assets.find(a => a.id === p.photoId)?.data : undefined)
   const t = (p?.brand ?? p?.name ?? '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()

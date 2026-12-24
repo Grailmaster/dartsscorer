@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { avg3, share, BINS, collect, doublesHit, empty, first12, first9, legRecords, numberRate, OVER, rate2019, streak, trebleRate, matchStats, type Agg } from '../domain/stats'
-import { moves, past, type Move } from '../domain/moves'
+import { moves, past, ranks, type Move } from '../domain/moves'
 import { gripLink } from '../domain/drift'
 import { topTable } from '../domain/rating'
 import { poolOf, replay } from '../domain/match'
 import { label, type Field as BoardField } from '../domain/x01'
 import type { MatchDoc } from '../domain/types'
-import { Avatar, Choice, Empty, Field, Page, Tabs, date, go, num, pct } from './common'
+import { Avatar, Choice, Empty, Field, Page, Rank, Tabs, date, go, num, pct } from './common'
 import { topNote, useDerived, type Derived } from './derived'
 import { eloTable } from '../domain/rating'
 import { LineChart, type Series } from './chart'
@@ -101,7 +101,9 @@ function Table({ d, matches, compId, brand, old }: { d: Derived; matches: MatchD
     const list = all.map(p => { const x = t.get(p.id); const v = view === 'elo' ? elo.rating.get(p.id)! : view === 'top' ? x?.value ?? null : (x => x !== null && Number.isFinite(x) ? x : null)(met.get(stats.get(p.id)!)); const n = view === 'elo' ? elo.history.get(p.id)?.length ?? 0 : view === 'top' ? x?.darts ?? 0 : played(stats.get(p.id)!); return { p, v, n, ranked: view !== 'top' || (x?.value ?? null) !== null, top: x } })
     const dir = (view === 'custom' && met.low ? 1 : -1) * (asc ? -1 : 1)
     list.sort((a, b) => Number(b.ranked) - Number(a.ranked) || Number(a.v === null) - Number(b.v === null) || dir * ((a.v ?? 0) - (b.v ?? 0)) || b.n - a.n || a.p.name.localeCompare(b.p.name))
-    let rank = 0; return list.map((x, i) => { if (!i || list[i - 1].v !== x.v) rank = i + 1; return { ...x, rank } })
+    // The best set stays number 1 when the order is reversed.
+    const low = view === 'custom' && met.low, rank = ranks(list.flatMap((x): [string, number][] => x.v === null || !x.ranked ? [] : [[x.p.id, low ? -x.v : x.v]]))
+    return list.map(x => ({ ...x, rank: rank.get(x.p.id) ?? null }))
   }, [d, stats, t, elo, view, met, key, activeOnly, asc, min, brand, compId])
   const [since, setSince] = useState<'30' | '91' | 'season'>('91'), [today] = useState(() => Date.now()), season = useStore(s => s.comps.filter(c => c.mode === 'league').reduce((n, c) => Math.max(n, c.createdAt), 0))
   const then = useMemo(() => view === 'custom' || compId || (view === 'top' && !whole) ? null : past([...d.byId.values()], d.order, since === 'season' ? season : today - +since * 864e5), [d, view, compId, whole, since, season, today])
@@ -114,7 +116,7 @@ function Table({ d, matches, compId, brand, old }: { d: Derived; matches: MatchD
       {!compId && <button aria-pressed={activeOnly} onClick={() => setActive(!activeOnly)}>Active only</button>}<button className="flip" onClick={() => setAsc(!asc)} aria-label="Reverse order">{asc ? '↑' : '↓'}</button></div>
     {view === 'top' && <p className="muted">TOP is points per visit while scoring, corrected for your form on the day. Doubles do not count. Sets whose ± ranges overlap may be equally good.</p>}
     {then && <div className="tools since"><span className="muted grow">Arrows: ranks gained or lost since {then.start ? `your first match on ${date(then.at)}` : date(then.at)}.</span><select aria-label="Compare ranks with" value={since} onChange={e => setSince(e.target.value as typeof since)}><option value="30">1 month ago</option><option value="91">3 months ago</option>{season > 0 && <option value="season">Season start</option>}</select></div>}
-    <ol className="ranking">{rows.slice(0, 300).map(x => <li key={x.p.id}><button className={'item' + (x.ranked ? '' : ' pending')} onClick={() => go('stats/overview/' + x.p.id)}><span className="rank">{x.v === null || !x.ranked ? '–' : x.rank}<MoveMark m={moved.get(x.p.id)} /></span><Avatar p={x.p} size={34} /><span className="grow"><b>{x.p.name}</b><small>{!x.p.active && <em className="badge">Retired</em>}{view === 'top' ? topNote(x.top) + (stats.get(x.p.id)?.tries ? ` · doubles ${pct(doublesHit(stats.get(x.p.id)!), 0)}` : '') : view === 'elo' && !x.n && x.p.eloSource === 'estimated' ? 'Estimated' : view === 'custom' && met.group !== 'Results' && fromList(key, stats.get(x.p.id)!) && stats.get(x.p.id)!.old!.darts ? `${count(stats.get(x.p.id)!.old!.darts + stats.get(x.p.id)!.darts)} darts · incl. Excel` : `${x.n} ${x.n === 1 ? 'match' : 'matches'}${view === 'custom' && fromList(key, stats.get(x.p.id)!) ? ' · incl. Excel' : ''}`}</small></span><b className="value">{view === 'elo' ? Math.round(x.v!) : view === 'top' ? num(x.v, 1) : met.show(x.v)}</b></button></li>)}</ol>
+    <ol className="ranking">{rows.slice(0, 300).map(x => <li key={x.p.id}><button className={'item' + (x.ranked ? '' : ' pending')} onClick={() => go('stats/overview/' + x.p.id)}><Rank n={x.rank}><MoveMark m={moved.get(x.p.id)} /></Rank><Avatar p={x.p} size={34} /><span className="grow"><b>{x.p.name}</b><small>{!x.p.active && <em className="badge">Retired</em>}{view === 'top' ? topNote(x.top) + (stats.get(x.p.id)?.tries ? ` · doubles ${pct(doublesHit(stats.get(x.p.id)!), 0)}` : '') : view === 'elo' && !x.n && x.p.eloSource === 'estimated' ? 'Estimated' : view === 'custom' && met.group !== 'Results' && fromList(key, stats.get(x.p.id)!) && stats.get(x.p.id)!.old!.darts ? `${count(stats.get(x.p.id)!.old!.darts + stats.get(x.p.id)!.darts)} darts · incl. Excel` : `${x.n} ${x.n === 1 ? 'match' : 'matches'}${view === 'custom' && fromList(key, stats.get(x.p.id)!) ? ' · incl. Excel' : ''}`}</small></span><b className="value">{view === 'elo' ? Math.round(x.v!) : view === 'top' ? num(x.v, 1) : met.show(x.v)}</b></button></li>)}</ol>
     {!rows.length && <Empty>No results yet.</Empty>}</>
 }
 function Records({ d, matches, old }: { d: Derived; matches: MatchDoc[]; old?: boolean }) {
@@ -122,9 +124,9 @@ function Records({ d, matches, old }: { d: Derived; matches: MatchDoc[]; old?: b
   const most = useMemo(() => old ? [...d.all].map(([id, a]) => ({ id, n: a.over[6] + (a.old?.n180 ?? 0), excel: !!a.old?.n180 })).filter(x => x.n).sort((a, b) => b.n - a.n || (d.byId.get(a.id)?.name ?? '').localeCompare(d.byId.get(b.id)?.name ?? '')) : [], [d, old])
   const seasons = useMemo(() => { const m = new Map<number, Map<string | number, string>>(); for (const p of players) for (const t of p.legacy?.titles ?? []) { const s = m.get(t.season) ?? new Map(); m.set(t.season, s.set(t.place, p.name)) } return [...m].sort((a, b) => a[0] - b[0]) }, [players])
   return <><h2>Darts per leg</h2><Choice label="Show" value={best ? 'b' : 'a'} options={[['a', '16 darts or fewer'], ['b', 'Best leg of each set']]} onChange={v => setBest(v === 'b')} />
-    {list.length ? <ol className="ranking">{list.slice(0, show).map((x, i) => <li key={i}><button className="item" onClick={() => go(x.old ? 'stats/overview/' + x.playerId : 'match/' + x.matchId)}><span className="rank">{x.rank}</span><b className="value gold">{x.darts}</b><span className="grow"><b>{d.byId.get(x.playerId)?.name}</b><small>{x.old ? 'From your Excel list' : <>v {d.byId.get(x.opponentId)?.name} · checkout {x.checkout} · {date(x.t)}{x.compId ? ` · ${comps.find(c => c.id === x.compId)?.name}` : ''}</>}</small></span></button></li>)}</ol> : <Empty>Won 501 legs in 16 darts or fewer appear here.</Empty>}
+    {list.length ? <ol className="ranking">{list.slice(0, show).map((x, i) => <li key={i}><button className="item" onClick={() => go(x.old ? 'stats/overview/' + x.playerId : 'match/' + x.matchId)}><Rank n={x.rank} /><b className="value gold">{x.darts}</b><span className="grow"><b>{d.byId.get(x.playerId)?.name}</b><small>{x.old ? 'From your Excel list' : <>v {d.byId.get(x.opponentId)?.name} · checkout {x.checkout} · {date(x.t)}{x.compId ? ` · ${comps.find(c => c.id === x.compId)?.name}` : ''}</>}</small></span></button></li>)}</ol> : <Empty>Won 501 legs in 16 darts or fewer appear here.</Empty>}
     {list.length > show && <button className="link" onClick={() => setShow(list.length)}>Show all {list.length}</button>}
-    {most.length > 0 && <section><h2>Most 180s</h2><ol className="ranking">{most.slice(0, 10).map(x => <li key={x.id}><button className="item" onClick={() => go('stats/overview/' + x.id)}><span className="rank">{most.findIndex(y => y.n === x.n) + 1}</span><Avatar p={d.byId.get(x.id)} size={34} /><span className="grow"><b>{d.byId.get(x.id)?.name}</b>{x.excel && <small>Incl. Excel</small>}</span><b className="value">{x.n}</b></button></li>)}</ol></section>}
+    {most.length > 0 && <section><h2>Most 180s</h2><ol className="ranking">{most.slice(0, 10).map(x => <li key={x.id}><button className="item" onClick={() => go('stats/overview/' + x.id)}><Rank n={most.findIndex(y => y.n === x.n) + 1} /><Avatar p={d.byId.get(x.id)} size={34} /><span className="grow"><b>{d.byId.get(x.id)?.name}</b>{x.excel && <small>Incl. Excel</small>}</span><b className="value">{x.n}</b></button></li>)}</ol></section>}
     {seasons.length > 0 && <section><h2>Earlier seasons</h2><div className="scroll"><table className="mini"><thead><tr><th>Season</th><th>Winner</th><th>Runner-up</th><th>Third</th><th>Cup</th></tr></thead><tbody>{seasons.map(([n, s]) => <tr key={n}><td>{n}</td>{[1, 2, 3, 'cup'].map(k => <td key={k}>{s.get(k) ?? '–'}</td>)}</tr>)}</tbody></table></div></section>}</>
 }
 export function StatsPanel({ compId }: { compId: string }) {

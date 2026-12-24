@@ -6,7 +6,8 @@ import { norm, uid } from '../domain/util'
 import { readXlsx, writeXlsx, XLSX_MIME, type Sheet } from '../data/xlsx'
 import { addHistory } from '../data/history'
 import { guess, guessCols, imported, legacyFacts, plan, unused, TARGETS, TEMPLATE, type Mapping, type RankBy, type Target } from '../data/importList'
-import { Avatar, Choice, Dialog, Empty, Field, Icon, Page, Tabs, confirm, date, download, go, num, pct, run, signed, toast } from './common'
+import { ranks } from '../domain/moves'
+import { Avatar, Choice, Dialog, Empty, Field, Icon, Page, Rank, Tabs, confirm, date, download, go, num, pct, run, signed, toast } from './common'
 import { driftLabel, topNote, useDerived } from './derived'
 import { facts } from './picker'
 import { MatchRow } from './play'
@@ -23,6 +24,8 @@ export function Players() {
     const v = (p: Player) => sort === 'elo' ? -(d.elo.rating.get(p.id) ?? 0) : sort === 'top' ? -(d.top.now.get(p.id)?.value ?? -1) : sort === 'drift' ? (x => x ? x.left - x.right : 0)(d.drift.get(p.id)) : sort === 'new' ? -(p.year ?? 0) : 0
     return players.filter(p => (tab === 'all' || p.active === (tab === 'active')) && (!q || norm([p.name, p.brand, p.model, p.shaft, p.flight, p.notes].join(' ')).includes(norm(q)))).sort((a, b) => v(a) - v(b) || (sort === 'brand' ? (a.brand ?? '~').localeCompare(b.brand ?? '~') : 0) || a.name.localeCompare(b.name))
   }, [players, tab, q, sort, d])
+  // Ranks count within the chosen tab, so a search does not change them.
+  const byValue = sort === 'elo' || sort === 'top', rank = useMemo(() => ranks(!byValue ? [] : players.flatMap((p): [string, number][] => { const v = sort === 'top' ? d.top.now.get(p.id)?.value : d.elo.rating.get(p.id); return v == null || (tab !== 'all' && p.active !== (tab === 'active')) ? [] : [[p.id, v]] })), [players, tab, sort, byValue, d])
   const paid = list.reduce((n, p) => n + (p.price ?? 0), 0), brands = new Set(list.map(p => p.brand).filter(Boolean)).size
   return <Page title="Collection" actions={<><button onClick={() => go('import')}>Import</button><button className="primary icon" aria-label="Add player" onClick={() => go('player/new')}><Icon n="plus" /></button></>}>
     {players.length ? <>
@@ -31,8 +34,8 @@ export function Players() {
         <select aria-label="Sort by" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="elo">Elo</option><option value="top">TOP</option><option value="drift">Drift, right to left</option><option value="name">Name</option><option value="brand">Brand</option><option value="new">Newest year</option></select>
         <button aria-pressed={grid} onClick={() => setGrid(!grid)}>{grid ? 'List' : 'Photos'}</button></div>
       <p className="muted">{list.length} sets · {brands} brands{paid ? ` · €${Math.round(paid).toLocaleString('en-GB')} paid` : ''}</p>
-      {grid ? <div className="gallery">{list.map(p => <button key={p.id} onClick={() => go('player/' + p.id)}><Avatar p={p} size={104} /><b>{p.name}</b><small>{p.brand}</small></button>)}</div>
-        : <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (p.active ? '' : ' off')} onClick={() => go('player/' + p.id)}><Avatar p={p} /><span className="grow"><b>{p.name}{p.favourite && ' ★'}</b><small>{[facts(p), driftLabel(d.drift.get(p.id))].filter(Boolean).join(' · ')}</small></span><span className="figures"><b>{Math.round(d.elo.rating.get(p.id)!)}</b><small>{sort === 'drift' ? driftFigure(d.drift.get(p.id)) : `TOP ${num(d.top.now.get(p.id)?.value, 1)}`}</small></span></button></li>)}</ul>}
+      {grid ? <div className="gallery">{list.map(p => <button key={p.id} onClick={() => go('player/' + p.id)}><Avatar p={p} size={104} /><b>{rank.has(p.id) && `${rank.get(p.id)}. `}{p.name}</b><small>{p.brand}</small></button>)}</div>
+        : <ul className="list">{list.map(p => <li key={p.id}><button className={'item' + (p.active ? '' : ' off')} onClick={() => go('player/' + p.id)}>{byValue && <Rank n={rank.get(p.id) ?? null} />}<Avatar p={p} /><span className="grow"><b>{p.name}{p.favourite && ' ★'}</b><small>{[facts(p), driftLabel(d.drift.get(p.id))].filter(Boolean).join(' · ')}</small></span><span className="figures"><b>{sort === 'top' ? num(d.top.now.get(p.id)?.value, 1) : Math.round(d.elo.rating.get(p.id)!)}</b><small>{sort === 'drift' ? driftFigure(d.drift.get(p.id)) : sort === 'top' ? `Elo ${Math.round(d.elo.rating.get(p.id)!)}` : `TOP ${num(d.top.now.get(p.id)?.value, 1)}`}</small></span></button></li>)}</ul>}
       {!list.length && <Empty>No set matches.</Empty>}
     </> : <Empty action={<button className="primary" onClick={() => go('import')}>Import Excel</button>}>Your collection is empty. Import your list or add a set by hand.</Empty>}
   </Page>
