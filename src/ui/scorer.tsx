@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { get, useStore } from '../data/store'
 import * as A from '../data/actions'
 import { decidesNext, describe, editDart, replay, type Leg, type MatchState, type Visit } from '../domain/match'
 import { advise, canFinish, routes } from '../domain/checkout'
 import { label, parseField, points, type Field, type Side } from '../domain/x01'
-import { avg3, doublesHit, first9, matchStats } from '../domain/stats'
+import { avg3, doublesHit, first9, matchStats, type Agg } from '../domain/stats'
 import { SCORING_ABOVE } from '../domain/rating'
 import type { MatchDoc } from '../domain/types'
 import { driftLabel, useDerived } from './derived'
@@ -99,7 +99,6 @@ export function Scorer({ id }: { id: string }) {
   const fresh = !st.visit && visits.length > 0
   /** What a number key means under the chosen multiplier. There is no treble 25. */
   const fieldOf = (n: number): Field | null => n === 25 ? m.mult === 'S' ? 'SB' : m.mult === 'D' ? 'DB' : null : (m.mult + n) as Field
-  const face = (n: number) => n === 25 ? m.mult === 'D' ? 'Bull' : '25' : <>{m.mult === 'S' ? '' : <small>{m.mult}</small>}{n}</>
   const leave = async () => { hush(); back('home') }
 
   return <div className={'scorer' + (cfg.animations ? '' : ' still')}>
@@ -134,7 +133,7 @@ export function Scorer({ id }: { id: string }) {
           <button className="key" aria-label="Redo" disabled={!m.redo.length} onClick={() => run(() => A.redo(id))}><Icon n="redo" /></button>
           {cfg.showTarget && <button className={'key target' + (m.target ? ' on' : '')} aria-pressed={!!m.target} disabled={!direct} onClick={() => run(() => A.setTarget(id, m.target ? undefined : hint && routes(st.rest[s], 1, m.rules.out).some(r => r[0] === hint) ? hint : direct))}><small>Aimed at</small>{direct ? label(m.target ?? direct) : '–'}</button>}
         </div>
-        {board ? <Board onPick={act} mark={hint} /> : KEYS.map(row => <div key={row[0]}>{row.map(n => { const f = fieldOf(n); return <button key={n} className={'key' + (hint && f === hint ? ' hint' : '')} disabled={!f} onClick={() => act(f!)}>{face(n)}</button> })}</div>)}
+        {board ? <Board onPick={act} mark={hint} /> : KEYS.map(row => <div key={row[0]}>{row.map(n => { const f = fieldOf(n); return <button key={n} className={'key' + (hint && f === hint ? ' hint' : '')} aria-label={f ? label(f) : undefined} disabled={!f} onClick={() => act(f!)}>{n}</button> })}</div>)}
         <div className="last"><button className={'key' + (hint === 'M' ? ' hint' : '')} aria-label="0, miss" onClick={() => act('M')}>0</button>
           {!board && ([['D', 'Double'], ['T', 'Treble']] as const).map(([k, l]) => <button key={k} aria-pressed={m.mult === k} className={'key mult ' + k + (hint && hint !== 'M' && hint[0] === k && m.mult !== k ? ' hint' : '')} onClick={() => run(() => A.setMult(id, k))}>{l}</button>)}
           <button className="key undo" aria-label="Back, undo the last dart" onClick={undo} disabled={!m.darts.length}>Back</button></div>
@@ -148,13 +147,17 @@ export function Scorer({ id }: { id: string }) {
   </div>
 }
 
+type Cmp = [shown: string, value: number | null]
+/** The main figures of both sides. The better one is green and bold. High visits are compared per visit, darts thrown not at all. */
 export function Compare({ m, leg }: { m: MatchDoc; leg?: number }) {
-  const [a, b] = matchStats(m, leg)
-  const rows: [string, string, string][] = [
-    ['3-dart average', num(avg3(a)), num(avg3(b))], ['First 9', num(first9(a)), num(first9(b))], ['Doubles hit', pct(doublesHit(a)), pct(doublesHit(b))],
-    ['Best visit', String(a.bestVisit), String(b.bestVisit)], ['100+ / 140+ / 180', `${a.over[2]} / ${a.over[4]} / ${a.over[6]}`, `${b.over[2]} / ${b.over[4]} / ${b.over[6]}`], ['High finish', a.highOut ? String(a.highOut) : '—', b.highOut ? String(b.highOut) : '—'], ['Darts thrown', String(a.darts), String(b.darts)],
+  const both = matchStats(m, leg), row = (f: (a: Agg) => Cmp[]) => both.map(f) as [Cmp[], Cmp[]]
+  const rows: [string, [Cmp[], Cmp[]]][] = [
+    ['3-dart average', row(a => [[num(avg3(a)), avg3(a)]])], ['First 9', row(a => [[num(first9(a)), first9(a)]])], ['Doubles hit', row(a => [[pct(doublesHit(a)), doublesHit(a)]])],
+    ['Best visit', row(a => [[String(a.bestVisit), a.visits ? a.bestVisit : null]])], ['100+ / 140+ / 180', row(a => [2, 4, 6].map((i): Cmp => [String(a.over[i]), a.visits ? a.over[i] / a.visits : null]))],
+    ['High finish', row(a => [[a.highOut ? String(a.highOut) : '—', a.highOut]])], ['Darts thrown', row(a => [[String(a.darts), null]])],
   ]
-  return <table className="compare"><thead><tr><th>{m.sides[0].name}</th><td /><th>{m.sides[1].name}</th></tr></thead><tbody>{rows.map(([l, x, y]) => <tr key={l}><td>{x}</td><th>{l}</th><td>{y}</td></tr>)}</tbody></table>
+  const cells = (mine: Cmp[], rival: Cmp[]) => mine.map(([t, v], i) => { const w = rival[i][1]; return <Fragment key={i}>{i > 0 && ' / '}{v !== null && w !== null && v > w ? <b className="good">{t}</b> : t}</Fragment> })
+  return <table className="compare"><thead><tr><th>{m.sides[0].name}</th><td /><th>{m.sides[1].name}</th></tr></thead><tbody>{rows.map(([l, [x, y]]) => <tr key={l}><td>{cells(x, y)}</td><th>{l}</th><td>{cells(y, x)}</td></tr>)}</tbody></table>
 }
 
 function LegDialog({ m, st, onUndo }: { m: MatchDoc; st: MatchState; onUndo: () => void }) {
