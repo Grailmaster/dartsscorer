@@ -162,7 +162,7 @@ type Cmp = [shown: string, value: number | null]
 export function Compare({ m, leg }: { m: MatchDoc; leg?: number }) {
   const both = matchStats(m, leg), row = (f: (a: Agg) => Cmp[]) => both.map(f) as [Cmp[], Cmp[]]
   const rows: [string, [Cmp[], Cmp[]]][] = [
-    ['3-dart average', row(a => [[num(avg3(a)), avg3(a)]])], ['First 9', row(a => [[num(first9(a)), first9(a)]])], ['Doubles hit', row(a => [[pct(doublesHit(a)), doublesHit(a)]])],
+    ['3-dart average', row(a => [[num(avg3(a)), avg3(a)]])], ['First 9', row(a => [[num(first9(a)), first9(a)]])], ['Doubles hit', row(a => [[pct(doublesHit(a)) + (a.tries ? ` (${a.hits}/${a.tries})` : ''), doublesHit(a)]])],
     ['Best visit', row(a => [[String(a.bestVisit), a.visits ? a.bestVisit : null]])], ['100+ / 140+ / 180', row(a => [2, 4, 6].map((i): Cmp => [String(a.over[i]), a.visits ? a.over[i] / a.visits : null]))],
     ['High finish', row(a => [[a.highOut ? String(a.highOut) : '—', a.highOut]])], ['Darts thrown', row(a => [[String(a.darts), null]])],
   ]

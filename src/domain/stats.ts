@@ -1,6 +1,6 @@
 import { attempts, isStandard, other, replay } from './match'
 import { canFinish } from './checkout'
-import { isDouble, isTreble, type Field } from './x01'
+import { isTreble, type Field } from './x01'
 import type { MatchDoc, Player } from './types'
 import { inOrder } from './rating'
 
@@ -16,7 +16,7 @@ export interface Agg {
   f9: number; f9Darts: number; f12: number; f12Darts: number
   bestVisit: number; bestLeg: number; bestMatch: number; fewest: number; winDarts: number
   highOut: number; outs100: number; outsBy: number[]
-  tries: number; hits: number; knownVisits: number; chanceVisits: number; coOpp: number; coWon: number
+  tries: number; hits: number; guessedVisits: number; chanceVisits: number; coOpp: number; coWon: number
   aimed: number; aimedHit: number
   fields: Record<Field, number>; scoringFields: Record<Field, number>
   doubles: Record<Field, [number, number]>
@@ -30,7 +30,7 @@ export const empty = (): Agg => ({
   played: 0, won: 0, drawn: 0, lost: 0, legsW: 0, legsL: 0, setsW: 0, setsL: 0, starts: 0, holds: 0, oppStarts: 0, breaks: 0, decW: 0, decL: 0,
   points: 0, avgDarts: 0, darts: 0, visits: 0, busts: 0, bins: BINS.map(() => 0), over: OVER.map(() => 0),
   f9: 0, f9Darts: 0, f12: 0, f12Darts: 0, bestVisit: 0, bestLeg: 0, bestMatch: 0, fewest: 0, winDarts: 0,
-  highOut: 0, outs100: 0, outsBy: [0, 0, 0], tries: 0, hits: 0, knownVisits: 0, chanceVisits: 0, coOpp: 0, coWon: 0,
+  highOut: 0, outs100: 0, outsBy: [0, 0, 0], tries: 0, hits: 0, guessedVisits: 0, chanceVisits: 0, coOpp: 0, coWon: 0,
   aimed: 0, aimedHit: 0, fields: {}, scoringFields: {}, doubles: {}, form: [],
 })
 const MAX = new Set(['bestVisit', 'bestLeg', 'bestMatch', 'highOut'])
@@ -90,16 +90,10 @@ export function matchStats(m: MatchDoc, onlyLeg?: number): [Agg, Agg] {
         }
         const t = attempts(v, m.rules.out)
         if (m.rules.out === 'double') {
-          if (t.chance) {
-            a.chanceVisits++
-            if (t.known) { a.knownVisits++; a.tries += t.tries; if (t.hit) a.hits++ }
-          }
-          v.darts.forEach((d, i) => {
-            const last = t.hit && i === v.darts.length - 1, target = last ? d.f : d.a
-            if (target && isDouble(target) && t.known && t.chance) {
-              const c = a.doubles[target] ?? [0, 0]
-              a.doubles[target] = [c[0] + (d.f === target ? 1 : 0), c[1] + 1]
-            }
+          if (t.chance) { a.chanceVisits++; if (t.guessed) a.guessedVisits++; a.tries += t.tries; if (t.hit) a.hits++ }
+          t.targets.forEach((f, i) => {
+            const c = a.doubles[f] ?? [0, 0]
+            a.doubles[f] = [c[0] + (t.hit && i === t.targets.length - 1 ? 1 : 0), c[1] + 1]
           })
         }
         if (v.openedBefore && canFinish(v.before, 3, m.rules.out)) { a.coOpp++; if (t.hit) a.coWon++ }

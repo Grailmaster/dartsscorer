@@ -2,7 +2,8 @@ import { describe as D, expect, it } from 'vitest'
 import { addEntry, allFixtures, bracketOrder, closeSeason, champion, createCompetition, dependants, entryOptions, findFixture, nextSeason, setResult, stageOf, withdraw, type Seeded } from '../src/domain/competition'
 import { circle, standings } from '../src/domain/league'
 import { eloFromRanks, eloStep, eloTable, expected, widerElo } from '../src/domain/rating'
-import { avg3, collect, doublesHit, legRecords, merge, empty } from '../src/domain/stats'
+import { avg3, collect, doublesHit, legRecords, matchStats, merge, empty } from '../src/domain/stats'
+import type { Dart, Rules } from '../src/domain/match'
 import type { Competition, MatchDoc, Outcome, Player } from '../src/domain/types'
 import { rng } from '../src/domain/util'
 import { R, seq } from './x01.test'
@@ -140,4 +141,13 @@ D('ratings and statistics', () => {
     expect(rec.map(r => [r.rank, r.darts])).toEqual([[1, 9], [1, 9], [3, 11]]); expect(rec[0].checkout).toBe(141)
     const s = collect([match(nine)]).get('A')!; expect([s.over[6], s.highOut, s.fewest, avg3(s)]).toEqual([2, 141, 9, 167]); expect(s.f9).toBe(501)
   })
+})
+
+it('doubles hit counts misses without a recorded target', () => {
+  const rules: Rules = { start: 40, in: 'straight', out: 'double', legsToWin: 1, setsToWin: 1 }
+  const darts = ['M', 'S20', 'S5', 'M', 'M', 'M', 'S5', 'M', 'M', 'M', 'M', 'M', 'D5'].map((f, t) => ({ f, t, o: 0 }) as Dart)
+  const m = { id: 'm', rules, sides: [{ playerId: 'a', name: 'a', setup: 1 }, { playerId: 'b', name: 'b', setup: 1 }], starter: 0, status: 'final', darts } as unknown as MatchDoc
+  // a: 40 M, S20, 20 S5 (three tries), 15 S5, 10 M, M (two), 10 D5. b: six misses at double 20.
+  const [a, b] = matchStats(m)
+  expect([a.hits, a.tries, a.doubles, a.guessedVisits]).toEqual([1, 6, { D20: [0, 2], D10: [0, 1], D5: [1, 3] }, 2]); expect([b.hits, b.tries]).toEqual([0, 6]); expect(doublesHit(b)).toBe(0)
 })

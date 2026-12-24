@@ -28,7 +28,15 @@ D('board tests A01–A15', () => {
 D('scoring input C tests', () => {
   it('C02 three singles', () => { const m = from(501, 'S20 S20 S20'); expect(m.legs[0].visits[0].darts.map(d => d.rest)).toEqual([481, 461, 441]); expect(m.toThrow).toBe(1) })
   it('C05 undo returns to dart three', () => { const m = replay(R(), 0, seq('S20 S20 S20').slice(0, -1)); expect([m.rest[0], m.toThrow, m.dartsLeft]).toEqual([461, 0, 1]) })
-  it('C07 unknown target', () => { expect(attempts(from(40, 'S20 D10').legs[0].visits[0], 'double').known).toBe(false) })
+  it('C07 unknown target is judged from the score', () => {
+    const t = (rest: number, s: string, out: 'double' | 'straight' = 'double') => attempts(from(rest, s, { out }).legs[0].visits[0], out)
+    expect(t(40, 'S20 D10')).toMatchObject({ known: true, guessed: true, tries: 2, hit: true, targets: ['D20', 'D10'] })
+    expect(t(32, 'M M M')).toMatchObject({ tries: 3, hit: false, targets: ['D16', 'D16', 'D16'] })
+    expect(t(40, 'S20>S20 D10')).toMatchObject({ guessed: false, tries: 1 })
+    expect(t(50, 'S10 D20').targets).toEqual(['D20']); expect(t(50, 'SB M').targets).toEqual(['DB']); expect(t(50, 'M').targets).toEqual(['DB'])
+    expect(t(32, 'D20')).toMatchObject({ tries: 1, hit: false }); expect(t(60, 'S19 S1')).toMatchObject({ chance: false, tries: 0 })
+    expect(t(20, 'S1 S19', 'straight').known).toBe(false)
+  })
 })
 D('routes', () => {
   it('every double-out finish is legal and complete', () => {

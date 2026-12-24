@@ -1,4 +1,4 @@
-import { throwDart, type Field, type InRule, type OutRule, type Side } from './x01'
+import { points, throwDart, type Field, type InRule, type OutRule, type Side } from './x01'
 import { directFinish, routes } from './checkout'
 
 export interface Rules {
@@ -144,21 +144,39 @@ export function describe(r: Rules): string {
   return `${f} · ${r.start} ${cap(r.out)} Out${r.in === 'straight' ? '' : ` · ${cap(r.in)} In`}`
 }
 
-/** Finish attempts in one visit. `known` is false if a missed chance has no recorded target. */
-export function attempts(v: Visit, out: OutRule): { chance: boolean; known: boolean; tries: number; hit: boolean } {
-  let chance = false, known = true, tries = 0
+/** The field that would have finished, for a missed dart without a recorded target. In double out from 40 down (even) or 50.
+ *  At 50, a single that leaves a double was evidently a set-up shot and not a try at the bull. */
+function likelyFinish(d: Visit['darts'][number]): Field | null {
+  if (d.before === 50) { const left = 50 - points(d.f); return d.f[0] === 'S' && d.f !== 'SB' && left <= 40 && left % 2 === 0 ? null : 'DB' }
+  return `D${d.before / 2}` as Field
+}
+
+export interface Attempts {
+  chance: boolean
+  /** False if misses cannot be judged: outside double out several fields finish, so the target must be recorded. */
+  known: boolean
+  /** True if a miss had no recorded target and was judged from the score. */
+  guessed: boolean
+  tries: number; hit: boolean
+  /** The field tried with each attempt, in order. */
+  targets: Field[]
+}
+/** Finish attempts in one visit. A recorded target always decides. */
+export function attempts(v: Visit, out: OutRule): Attempts {
+  const targets: Field[] = [], hit = v.outcome === 'win'
+  let chance = false, known = true, guessed = false
   for (const d of v.darts) {
     // A dart that is not open yet cannot be judged as a finish attempt.
     if (!v.openedBefore && !v.openedAfter) continue
-    const direct = routes(d.before, 1, out).length > 0
-    const wins = v.outcome === 'win' && d === v.darts[v.darts.length - 1]
-    if (!direct && !wins) continue
+    const wins = hit && d === v.darts[v.darts.length - 1]
+    if (!wins && !routes(d.before, 1, out).length) continue
     chance = true
-    if (wins) tries++
-    else if (!d.a) known = false
-    else if (directFinish(d.before, d.a, out)) tries++
+    if (wins) targets.push(d.f)
+    else if (d.a) { if (directFinish(d.before, d.a, out)) targets.push(d.a) }
+    else if (out !== 'double') known = false
+    else { guessed = true; const f = likelyFinish(d); if (f) targets.push(f) }
   }
-  return { chance, known, tries, hit: v.outcome === 'win' }
+  return { chance, known, guessed, tries: targets.length, hit, targets }
 }
 
 export interface EditCheck { darts: Dart[]; conflict: number }
