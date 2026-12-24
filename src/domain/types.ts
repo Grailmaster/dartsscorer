@@ -35,7 +35,7 @@ export interface MatchDoc {
   corrects?: string
   history?: { darts: Dart[]; rules?: Rules; replacedAt: number }[]
 }
-export interface Outcome { kind: 'played' | 'walkover' | 'bye'; winner: Side | 'draw'; legs: [number, number]; sets: [number, number] }
+export interface Outcome { kind: 'played' | 'walkover' | 'bye'; winner: Side | 'draw'; legs: [number, number]; sets: [number, number]; /** Points scored over all legs. Missing in results from before this counted for the ranking. */ points?: [number, number] }
 export interface Fixture {
   id: string; round: number; slot: number; a: string | null; b: string | null
   srcA?: string; srcB?: string; starter: Side; rules?: Rules; matchId?: string; outcome?: Outcome; cancelled?: boolean

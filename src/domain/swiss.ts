@@ -1,6 +1,6 @@
 import type { Competition, Fixture, Stage, SwissDraw } from './types'
 import type { Side } from './x01'
-import type { Row } from './league'
+import { hasPoints, type Row } from './league'
 import { cheapestPairs } from './matching'
 import { cmp, rng } from './util'
 
@@ -15,7 +15,7 @@ export interface SwissRow extends Row { buchholz: number; byes: number }
 /** Order by points, Buchholz, leg difference, legs won and seed. Withdrawn sets keep their results but stand last. */
 export function swissTable(c: Competition, stage: Stage): SwissRow[] {
   const seed = new Map(c.entries.map(e => [e.id, e.seed]))
-  const rows = new Map(c.entries.map((e): [string, SwissRow] => [e.id, { id: e.id, pos: 0, p: 0, w: 0, d: 0, l: 0, sf: 0, sa: 0, lf: 0, la: 0, pts: 0, form: [], why: '', withdrawn: e.state === 'withdrawn', left: 0, buchholz: 0, byes: 0 }]))
+  const rows = new Map(c.entries.map((e): [string, SwissRow] => [e.id, { id: e.id, pos: 0, p: 0, w: 0, d: 0, l: 0, sf: 0, sa: 0, lf: 0, la: 0, diff: 0, pts: 0, form: [], why: '', withdrawn: e.state === 'withdrawn', left: 0, buchholz: 0, byes: 0 }]))
   const fixtures = [...stage.fixtures].sort((a, b) => a.round - b.round)
   for (const f of fixtures) for (const s of [0, 1] as const) {
     const r = rows.get((s ? f.b : f.a) ?? '')
@@ -25,11 +25,11 @@ export function swissTable(c: Competition, stage: Stage): SwissRow[] {
     r.pts += x / 2
     if (o.kind === 'bye') r.byes++
     if (o.kind !== 'played') continue
-    r.p++; r.lf += o.legs[s]; r.la += o.legs[t]; r.sf += o.sets[s]; r.sa += o.sets[t]
+    r.p++; r.lf += o.legs[s]; r.la += o.legs[t]; r.sf += o.sets[s]; r.sa += o.sets[t]; r.diff += o.points ? o.points[s] - o.points[t] : 0
     r[x === 2 ? 'w' : x ? 'd' : 'l']++; r.form.push(x === 2 ? 'W' : x ? 'D' : 'L')
   }
   for (const f of fixtures) if (f.outcome?.kind === 'played') { const a = rows.get(f.a!)!, b = rows.get(f.b!)!; a.buchholz += b.pts; b.buchholz += a.pts }
-  const keys: [string, (r: SwissRow) => number][] = [['withdrawal', r => r.withdrawn ? 0 : 1], ['points', r => r.pts], ['Buchholz', r => r.buchholz], ['leg difference', r => r.lf - r.la], ['legs won', r => r.lf], ['starting seed', r => -seed.get(r.id)!]]
+  const keys: [string, (r: SwissRow) => number][] = [['withdrawal', r => r.withdrawn ? 0 : 1], ['points', r => r.pts], ['Buchholz', r => r.buchholz], ['leg difference', r => r.lf - r.la], ['legs won', r => r.lf], ...(hasPoints(fixtures) ? [['point difference', (r: SwissRow) => r.diff] as [string, (r: SwissRow) => number]] : []), ['starting seed', r => -seed.get(r.id)!]]
   const list = [...rows.values()].sort((a, b) => { for (const [, k] of keys) { const d = k(b) - k(a); if (d) return d } return cmp(a.id, b.id) })
   list.forEach((r, i) => { r.pos = i + 1; if (i) r.why = keys.find(([, k]) => k(list[i - 1]) !== k(r))?.[0] ?? '' })
   return list

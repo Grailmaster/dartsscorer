@@ -1,3 +1,4 @@
+import { fillPoints } from '../domain/pointdiff'
 import { useSyncExternalStore } from 'react'
 import * as db from './db'
 import type { Competition, MatchDoc, Player } from '../domain/types'
@@ -50,7 +51,7 @@ export async function load() {
   const writer = !navigator.locks || await new Promise<boolean>(done => { navigator.locks.request('dartsscorer-writer', { ifAvailable: true }, lock => { done(!!lock); return lock ? new Promise(() => {}) : undefined }).catch(() => done(true)) })
   const [players, comps, matches, assets, prefs] = await Promise.all([db.all<Player>('players'), db.all<Competition>('comps'), db.all<MatchDoc>('matches'), db.all<Asset>('assets'), db.all<{ id: string; value: unknown }>('prefs')])
   const p = Object.fromEntries(prefs.map(x => [x.id, x.value]))
-  const stored = { players, comps, meta: (p.meta as Meta) ?? fresh() }, now = rescale(stored)
+  const stored = { players, comps, meta: (p.meta as Meta) ?? fresh() }, scaled = rescale(stored), filled = fillPoints(scaled.comps, matches), now = filled === scaled.comps ? scaled : { ...scaled, comps: filled }
   // Only the tab that may write converts the stored data, in one transaction and before anything else can be saved.
   if (now !== stored && writer) await db.write({ put: { players: now.players, comps: now.comps, prefs: [{ id: 'meta', value: now.meta }] as unknown as db.Doc[] } })
   set({ ready: true, ...now, matches, assets, settings: { ...DEFAULTS, ...(p.settings as Settings) }, readOnly: !writer })
@@ -70,8 +71,10 @@ let queue: Promise<unknown> = Promise.resolve()
 export function commit(make: (s: State) => Commit | null): Promise<State> {
   const job = queue.then(async () => {
     if (state.readOnly) throw new Error('Open in another tab. Read only.')
-    const c = make(state)
-    if (!c) return state
+    const made = make(state)
+    if (!made) return state
+    // Results from a device with an older version arrive without points.
+    const c = made.comps ? { ...made, comps: fillPoints(made.comps, [...state.matches, ...(made.matches ?? [])]) } : made
     const meta: Meta = { ...state.meta, revision: state.meta.revision + 1, changedAt: Date.now() }
     const settings = c.settings ? { ...state.settings, ...c.settings } : state.settings
     try {
@@ -99,7 +102,7 @@ export const dataset = (): Dataset => { const { players, comps, matches, assets,
 /** Swaps the whole data set in one transaction and keeps the previous one for rollback. */
 export async function replaceAll(from: Dataset, keepOld = true) {
   // Archives from older versions lack newer settings.
-  const d = { ...rescale(from), settings: { ...DEFAULTS, ...from.settings } }
+  const wide = rescale(from), d = { ...wide, comps: fillPoints(wide.comps, wide.matches), settings: { ...DEFAULTS, ...from.settings } }
   if (state.readOnly) throw new Error('Open in another tab. Read only.')
   await queue
   await db.write({

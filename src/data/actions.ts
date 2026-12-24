@@ -4,6 +4,7 @@ import { stageOf, findFixture, setResult, settle, withdraw, dependants } from '.
 import type { Competition, MatchDoc, Outcome, Player } from '../domain/types'
 import type { Field, Side } from '../domain/x01'
 import { uid } from '../domain/util'
+import { scored } from '../domain/pointdiff'
 
 export const liveMatch = (ms: MatchDoc[]) => ms.find(m => m.status === 'live')
 const need = (id: string, ms: MatchDoc[]) => { const m = ms.find(m => m.id === id); if (!m) throw new Error('Data changed. Reload before continuing.'); return m }
@@ -65,7 +66,7 @@ export const applyEdit = (id: string, index: number, patch: Partial<Dart>, cut: 
 })
 export const abandon = (id: string) => commit(s => { const m = need(id, s.matches); return m.corrects ? { removeMatches: [id] } : { matches: [{ ...m, status: 'abandoned', finishedAt: Date.now(), redo: [] }] } })
 
-const outcomeOf = (m: MatchDoc): Outcome => { const st = replay(m.rules, m.starter, m.darts); return { kind: 'played', winner: st.winner!, legs: st.legsWon, sets: st.setsWon } }
+const outcomeOf = (m: MatchDoc): Outcome => { const st = replay(m.rules, m.starter, m.darts); return { kind: 'played', winner: st.winner!, legs: st.legsWon, sets: st.setsWon, points: [...scored(m)] } }
 /** Later matches that a corrected result would archive. */
 export function correctionImpact(m: MatchDoc): string[] {
   const s = get(), c = s.comps.find(c => c.id === m.compId)

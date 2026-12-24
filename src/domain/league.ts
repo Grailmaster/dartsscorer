@@ -54,24 +54,26 @@ export function tableFixtures(ids: string[], schedule: 'single' | 'double' | 'ga
   return out
 }
 
-export interface Row { id: string; pos: number; p: number; w: number; d: number; l: number; sf: number; sa: number; lf: number; la: number; pts: number; form: ('W' | 'D' | 'L')[]; why: string; withdrawn: boolean; left: number }
+/** Whether every played result carries its points. Only then can the point difference decide a rank. */
+export const hasPoints = (fixtures: Fixture[]) => fixtures.every(f => f.outcome?.kind !== 'played' || !!f.outcome.points)
+export interface Row { id: string; pos: number; p: number; w: number; d: number; l: number; sf: number; sa: number; lf: number; la: number; diff: number; pts: number; form: ('W' | 'D' | 'L')[]; why: string; withdrawn: boolean; left: number }
 export function standings(comp: Competition, stage: Stage): Row[] {
   const ids = comp.entries.filter(e => stage.division === undefined || e.division === stage.division)
   const gone = new Set(ids.filter(e => e.state === 'withdrawn').map(e => e.id))
-  const rows = new Map<string, Row>(ids.map(e => [e.id, { id: e.id, pos: 0, p: 0, w: 0, d: 0, l: 0, sf: 0, sa: 0, lf: 0, la: 0, pts: 0, form: [], why: '', withdrawn: gone.has(e.id), left: 0 }]))
+  const rows = new Map<string, Row>(ids.map(e => [e.id, { id: e.id, pos: 0, p: 0, w: 0, d: 0, l: 0, sf: 0, sa: 0, lf: 0, la: 0, diff: 0, pts: 0, form: [], why: '', withdrawn: gone.has(e.id), left: 0 }]))
   const live = stage.fixtures.filter(f => !f.cancelled && f.a && f.b && !gone.has(f.a) && !gone.has(f.b))
   const done = live.filter(f => f.outcome)
   for (const f of live) if (!f.outcome) { rows.get(f.a!)!.left++; rows.get(f.b!)!.left++ }
   const score = (f: Fixture, s: Side) => f.outcome!.winner === 'draw' ? 1 : f.outcome!.winner === s ? 3 : 0
   for (const f of done) for (const s of [0, 1] as const) {
     const r = rows.get(s ? f.b! : f.a!)!, o = f.outcome!, x = score(f, s), t = s ? 0 : 1
-    r.p++; r.pts += x; r.lf += o.legs[s]; r.la += o.legs[t]; r.sf += o.sets[s]; r.sa += o.sets[t]
+    r.p++; r.pts += x; r.lf += o.legs[s]; r.la += o.legs[t]; r.sf += o.sets[s]; r.sa += o.sets[t]; r.diff += o.points ? o.points[s] - o.points[t] : 0
     r[x === 3 ? 'w' : x === 1 ? 'd' : 'l']++; r.form.push(x === 3 ? 'W' : x === 1 ? 'D' : 'L')
   }
   const sets = comp.config.rules.setsToWin > 1 && !comp.config.rules.fixedLegs
   const keys: [string, (r: Row) => number][] = [
     ['points', r => r.pts], ...(sets ? [['set difference', (r: Row) => r.sf - r.sa] as [string, (r: Row) => number]] : []),
-    ['leg difference', r => r.lf - r.la], ['legs won', r => r.lf],
+    ['leg difference', r => r.lf - r.la], ['legs won', r => r.lf], ...(hasPoints(done) ? [['point difference', (r: Row) => r.diff] as [string, (r: Row) => number]] : []),
   ]
   const seed = new Map(ids.map(e => [e.id, e.seed]))
   const main = (a: Row, b: Row) => { for (const [, k] of keys) { const d = k(b) - k(a); if (d) return d } return 0 }
