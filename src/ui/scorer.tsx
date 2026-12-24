@@ -124,7 +124,7 @@ export function Scorer({ id }: { id: string }) {
         const active = s === i && !st.over && !waiting, v = active ? st.visit : [...visits].reverse().find(v => v.side === i && v.outcome !== 'open')
         const a = matchStats(m, cfg.scope === 'leg' ? (leg?.index ?? 0) : undefined)[i], sets = m.rules.setsToWin > 1
         const thrown = visits.filter(v => v.side === i).reduce((n, v) => n + v.darts.length, 0)
-        return <div key={i} className={'side' + (active ? ' active' : '')} aria-current={active || undefined}>
+        return <div key={i} className={`side p${i + 1}` + (active ? ' active' : '')} aria-current={active || undefined}>
           <div className="who"><small className={'thrown' + (leg?.starter === i ? ' starts' : '')} aria-label={`${thrown} darts thrown in this leg${leg?.starter === i ? ', started the leg' : ''}`}><Icon n="dart" />{thrown}</small><strong className="rest" key={active ? 'a' + flash : 'i'}>{waiting || st.over ? (leg?.winner === i ? 0 : [...(leg?.visits ?? [])].reverse().find(v => v.side === i)?.after ?? m.rules.start) : st.rest[i]}</strong><span className="name"><Flag p={d.byId.get(m.sides[i].playerId)} />{m.sides[i].name}</span></div>
           <div className="throws"><div className="slots">{[0, 1, 2].map(n => <span key={n} className={'cell' + (active && n === (v?.darts.length ?? 0) ? ' now' : '')}>{v?.darts[n] ? label(v.darts[n].f) : ''}</span>)}</div>
             <div className={'cell total' + (v?.outcome === 'bust' ? ' bad' : '')} aria-label="Visit score">{v ? v.outcome === 'bust' ? 'Bust' : v.scored : 0}</div></div>
@@ -135,7 +135,7 @@ export function Scorer({ id }: { id: string }) {
       <div className="history" aria-label="Last visits">{visits.filter(v => v.outcome !== 'open').slice(-5).reverse().map((v, i) => <div key={visits.length - i}><span>{m.sides[v.side].name}</span><span>{v.darts.map(d => label(d.f)).join(' · ')}</span><b>{v.outcome === 'bust' ? 'Bust' : v.scored}</b><span>{v.after}</span></div>)}</div>
     </section>
     <section className="entry">
-      <p className={'turn' + (fresh ? ' switch' : '')}>{saveError ? 'Couldn’t save. Retry or export your data.' : fresh ? `Switch to ${m.sides[s].name}` : `Round ${round}, ${m.sides[s].name} to throw`}</p>
+      <p className={`turn p${s + 1}` + (fresh ? ' switch' : '')}>{saveError ? 'Couldn’t save. Retry or export your data.' : fresh ? `Switch to ${m.sides[s].name}` : `Round ${round}, ${m.sides[s].name} to throw`}</p>
       <div className="keys">
         <div className="tool">
           <div className="route" aria-live="polite">{typed ? <><small>Typed</small><b>{typed}</b></> : cfg.showCheckout && advice ? <><small>{advice.kind === 'checkout' ? 'Checkout' : `Set up ${advice.leaves}`}</small><b>{advice.route.map(label).join('  ')}</b>{advice.alternatives[0] && <small className="alt">or {advice.alternatives.slice(0, 2).map(r => r.map(label).join(' ')).join(' · ')}</small>}</> : drift ? <><small>{driftLabel(d.drift.get(m.sides[s].playerId))}</small><b className="aim">Aim slightly {drift === 'right' ? 'left' : 'right'}</b></> : <b className="sum">{st.visit?.scored ?? 0}</b>}</div>

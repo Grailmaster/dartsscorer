@@ -1,3 +1,4 @@
+import { pointDiffs } from '../domain/pointdiff'
 import type { Dataset, Meta, Settings, Asset } from './store'
 import type { Cell, Sheet } from './xlsx'
 import { attempts, replay, type Dart } from '../domain/match'
@@ -69,7 +70,7 @@ export function toSheets(d: Dataset, snapshotId: string, appVersion: string): Sh
   }))
   add('RatingHistory', ['matchId', 'finalSeq', 'player', 'before', 'expected', 'delta', 'after'], [...elo.history].flatMap(([id, h]) => h.map(x => [x.matchId, x.seq, name.get(id), x.before, x.expected, x.delta, x.after])))
   add('Records', ['Rank', 'Darts', 'Player', 'Opponent', 'Checkout', 'Date'], legRecords(d.matches).map(r => [r.rank, r.darts, name.get(r.playerId), name.get(r.opponentId), r.checkout, iso(r.t)]))
-  add('Standings', ['Tournament', 'Table', 'Pos', 'Player', 'P', 'W', 'D', 'L', 'Leg diff', 'Pts'], d.comps.flatMap(c => c.stages.filter(s => s.type === 'table' || s.type === 'swiss').flatMap(s => (s.type === 'swiss' ? swissTable : standings)(c, s).map(r => [c.name, s.name, r.pos, name.get(r.id), r.p, r.w, r.d, r.l, r.lf - r.la, r.pts]))))
+  add('Standings', ['Tournament', 'Table', 'Pos', 'Player', 'P', 'W', 'D', 'L', 'Leg diff', 'Point diff', 'Pts'], d.comps.flatMap(c => c.stages.filter(s => s.type === 'table' || s.type === 'swiss').flatMap(s => { const gaps = pointDiffs(c, s, d.matches); return (s.type === 'swiss' ? swissTable : standings)(c, s).map(r => [c.name, s.name, r.pos, name.get(r.id), r.p, r.w, r.d, r.l, r.lf - r.la, gaps.get(r.id) ?? 0, r.pts]) })))
 
   const manifest: Cell[][] = [['key', 'value', 'rows', 'checksum'],
     ['schemaVersion', String(SCHEMA)], ['appVersion', appVersion], ['eloScale', '2'], ['datasetId', d.meta.datasetId], ['snapshotId', snapshotId], ['parentId', d.meta.snapshotId ?? ''], ['revision', String(d.meta.revision)],
