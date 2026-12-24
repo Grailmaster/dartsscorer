@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
 import { useStore } from '../data/store'
 import { eloTable, inOrder, topTable, type EloTable, type Top, type TopTable } from '../domain/rating'
-import { collect, type Agg } from '../domain/stats'
+import { collect, withOld, type Agg } from '../domain/stats'
 import { driftTable, type Drift } from '../domain/drift'
 import type { MatchDoc, Player } from '../domain/types'
 
-export interface Derived { elo: EloTable; stats: Map<string, Agg>; top: TopTable; drift: Map<string, Drift>; byId: Map<string, Player>; order: MatchDoc[] }
+export interface Derived { elo: EloTable; stats: Map<string, Agg>; /** Statistics that start from the spreadsheet figures. */ all: Map<string, Agg>; top: TopTable; drift: Map<string, Drift>; byId: Map<string, Player>; order: MatchDoc[] }
 let last: { p: Player[]; m: MatchDoc[]; w: number; d: Derived } | null = null
 /** Ratings and statistics for the whole data set. Recomputed only when confirmed data changed. */
 export function derive(players: Player[], matches: MatchDoc[], window: number): Derived {
@@ -14,8 +14,8 @@ export function derive(players: Player[], matches: MatchDoc[], window: number): 
     const o = inOrder(matches)
     if (o.length === last.d.order.length && o.every((m, i) => m === last!.d.order[i])) { last = { ...last, m: matches }; return last.d }
   }
-  const order = inOrder(matches)
-  const d: Derived = { order, elo: eloTable(players, matches), stats: collect(matches), top: topTable(players, matches, window), drift: driftTable(players, matches, window), byId: new Map(players.map(p => [p.id, p])) }
+  const order = inOrder(matches), stats = collect(matches)
+  const d: Derived = { order, elo: eloTable(players, matches), stats, all: withOld(stats, players), top: topTable(players, matches, window), drift: driftTable(players, matches, window), byId: new Map(players.map(p => [p.id, p])) }
   last = { p: players, m: matches, w: window, d }
   return d
 }

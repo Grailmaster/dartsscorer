@@ -2,8 +2,12 @@ import type { Dart, Rules } from './match'
 import type { Field, Side } from './x01'
 
 export interface Setup { version: number; validFrom: string; model?: string; weightG?: number; shaft?: string; flight?: string; point?: string }
-/** Figures brought in from an earlier spreadsheet. Shown for reference, never mixed with app statistics. */
-export interface Legacy { first9?: number; average?: number; darts?: number; n180?: number; treble?: number; hit2019?: number; score?: number; ones?: number; fives?: number; fewest?: number; league?: string; settled?: string }
+/** A cup result from the spreadsheet, stored with both sets. */
+export interface OldCup { season: number; round: string; rival: string; legs: [number, number] }
+/** Figures brought in from an earlier spreadsheet. They have no dates. Statistics start from them, and a new import replaces them. */
+export interface Legacy { first9?: number; average?: number; darts?: number; n180?: number; treble?: number; hit2019?: number; score?: number; ones?: number; fives?: number; fewest?: number; league?: string; settled?: string
+  /** Darts of single short legs from the spreadsheet's best list. */
+  legs?: number[]; cup?: OldCup[]; titles?: { season: number; place: 1 | 2 | 3 | 'cup' }[] }
 /** One dart set. */
 export interface Player {
   id: string; name: string; active: boolean; startElo: number; eloSource: 'entered' | 'estimated'

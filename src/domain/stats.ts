@@ -1,7 +1,7 @@
 import { attempts, isStandard, other, replay } from './match'
 import { canFinish } from './checkout'
 import { isDouble, isTreble, type Field } from './x01'
-import type { MatchDoc } from './types'
+import type { MatchDoc, Player } from './types'
 import { inOrder } from './rating'
 
 export const BINS = ['0', '1–39', '40–59', '60–79', '80–99', '100–119', '120–139', '140–159', '160–179', '180']
@@ -21,7 +21,11 @@ export interface Agg {
   fields: Record<Field, number>; scoringFields: Record<Field, number>
   doubles: Record<Field, [number, number]>
   form: ('W' | 'D' | 'L')[]
+  /** Spreadsheet figures, kept apart so that they are never added twice. */
+  old?: Old
 }
+/** What a set had done before the app. Rates are counted in darts. */
+export interface Old { darts: number; n180: number; f9: number | null; trebles: number; r2019: number; ones: number; fives: number; fewest: number; played: number; won: number; legsW: number; legsL: number }
 export const empty = (): Agg => ({
   played: 0, won: 0, drawn: 0, lost: 0, legsW: 0, legsL: 0, setsW: 0, setsL: 0, starts: 0, holds: 0, oppStarts: 0, breaks: 0, decW: 0, decL: 0,
   points: 0, avgDarts: 0, darts: 0, visits: 0, busts: 0, bins: BINS.map(() => 0), over: OVER.map(() => 0),
@@ -43,13 +47,18 @@ export function merge(into: Agg, b: Agg): Agg {
   return into
 }
 const ratio = (a: number, b: number) => (b ? a / b : null)
+/** Mean of a spreadsheet figure and the app's figure, weighted by darts thrown. */
+const blend = (old: number | null | undefined, oldDarts: number, now: number | null, darts: number) => old == null || !oldDarts ? now : now === null || !darts ? old : (old * oldDarts + now * darts) / (oldDarts + darts)
 export const avg3 = (a: Agg) => ratio(3 * a.points, a.avgDarts)
-export const first9 = (a: Agg) => ratio(3 * a.f9, a.f9Darts)
+export const first9 = (a: Agg) => blend(a.old?.f9, a.old?.darts ?? 0, ratio(3 * a.f9, a.f9Darts), a.darts)
 export const first12 = (a: Agg) => ratio(3 * a.f12, a.f12Darts)
 export const doublesHit = (a: Agg) => ratio(a.hits, a.tries)
 export const share = (a: Agg, test: (f: Field) => boolean) => ratio(Object.entries(a.fields).reduce((s, [f, n]) => s + (test(f) ? n : 0), 0), a.darts)
-export const trebleRate = (a: Agg) => share(a, isTreble)
-export const rate2019 = (a: Agg) => share(a, f => /^[SDT](19|20)$/.test(f))
+/** Share of darts, with the spreadsheet's count added where it has one. */
+const shareAll = (a: Agg, test: (f: Field) => boolean, k: 'trebles' | 'r2019' | 'ones' | 'fives') => blend(a.old && ratio(a.old[k], a.old.darts), a.old?.[k] ? a.old.darts : 0, share(a, test), a.darts)
+export const trebleRate = (a: Agg) => shareAll(a, isTreble, 'trebles')
+export const rate2019 = (a: Agg) => shareAll(a, f => /^[SDT](19|20)$/.test(f), 'r2019')
+export const numberRate = (a: Agg, n: number) => n === 1 || n === 5 ? shareAll(a, f => f.slice(1) === String(n), n === 1 ? 'ones' : 'fives') : share(a, f => f.slice(1) === String(n))
 const cache = new WeakMap<MatchDoc, [Agg, Agg]>()
 /** Statistics for both sides of one match. Live matches count only completed visits. */
 export function matchStats(m: MatchDoc, onlyLeg?: number): [Agg, Agg] {
@@ -136,6 +145,22 @@ export function collect(matches: MatchDoc[]): Map<string, Agg> {
   })
   return out
 }
+/** The spreadsheet figures of one set, or undefined if it has none. */
+export function oldFigures(p: Player): Old | undefined {
+  const l = p.legacy, cup = l?.cup ?? [], darts = l?.darts ?? 0
+  if (!l || !(darts || cup.length || l.fewest || l.legs?.length)) return undefined
+  const count = (rate?: number) => ((rate ?? 0) / 100) * darts, short = [l.fewest ?? 0, ...(l.legs ?? [])].filter(n => n > 0)
+  return {
+    darts, n180: l.n180 ?? 0, f9: l.first9 ?? null, trebles: count(l.treble), r2019: count(l.hit2019), ones: count(l.ones), fives: count(l.fives), fewest: short.length ? Math.min(...short) : 0,
+    played: cup.length, won: cup.filter(c => c.legs[0] > c.legs[1]).length, legsW: cup.reduce((n, c) => n + c.legs[0], 0), legsL: cup.reduce((n, c) => n + c.legs[1], 0),
+  }
+}
+/** App statistics that start from the spreadsheet figures. */
+export function withOld(stats: Map<string, Agg>, players: Player[]): Map<string, Agg> {
+  const out = new Map(stats)
+  for (const p of players) { const old = oldFigures(p); if (old) out.set(p.id, { ...(stats.get(p.id) ?? empty()), old }) }
+  return out
+}
 export function streak(form: Agg['form']): { current: string; longestWin: number } {
   let run = 0, longestWin = 0
   for (const f of form) { run = f === 'W' ? run + 1 : 0; longestWin = Math.max(longestWin, run) }
@@ -144,14 +169,20 @@ export function streak(form: Agg['form']): { current: string; longestWin: number
   return { current: last ? last + n : '—', longestWin }
 }
 
-export interface LegRecord { rank: number; darts: number; playerId: string; opponentId: string; checkout: number; t: number; matchId: string; leg: number; compId?: string }
-/** Won 501 straight-in, double-out legs in 9 to 16 darts. */
-export function legRecords(matches: MatchDoc[], bestOnly = false): LegRecord[] {
+export interface LegRecord { rank: number; darts: number; playerId: string; opponentId: string; checkout: number; t: number; matchId: string; leg: number; compId?: string
+  /** From the spreadsheet: only the set and the darts are known. */
+  old?: boolean }
+/** Won 501 straight-in, double-out legs in 9 to 16 darts, or the shortest leg of every set. Sets in `players` bring their spreadsheet legs. */
+export function legRecords(matches: MatchDoc[], bestOnly = false, players: Player[] = []): LegRecord[] {
   let r: LegRecord[] = []
+  for (const p of players) {
+    const { fewest, legs = [] } = p.legacy ?? {}
+    for (const darts of fewest && !legs.includes(fewest) ? [fewest, ...legs] : legs) if (bestOnly || darts <= 16) r.push({ rank: 0, darts, playerId: p.id, opponentId: '', checkout: 0, t: 0, matchId: '', leg: 0, old: true })
+  }
   for (const m of inOrder(matches)) if (isStandard(m.rules)) for (const l of replay(m.rules, m.starter, m.darts).legs) {
     if (l.winner === undefined) continue
     const mine = l.visits.filter(v => v.side === l.winner), darts = mine.reduce((n, v) => n + v.darts.length, 0)
-    if (darts > 16) continue
+    if (!bestOnly && darts > 16) continue
     const last = mine[mine.length - 1]
     r.push({ rank: 0, darts, playerId: m.sides[l.winner].playerId, opponentId: m.sides[other(l.winner)].playerId, checkout: last.before, t: last.darts[last.darts.length - 1].t, matchId: m.id, leg: l.index, compId: m.compId })
   }
