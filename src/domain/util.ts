@@ -10,6 +10,8 @@ export function shuffle<T>(list: T[], random: () => number): T[] {
   return a
 }
 export const norm = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+/** Nearest grip level from 1 to 5 in quarter steps, or undefined outside that range. */
+export const gripLevel = (n?: number) => n !== undefined && n >= 1 && n <= 5 ? Math.round(n * 4) / 4 : undefined
 export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 /** Local calendar day of a moment, using the offset stored with it. */
 export const dayOf = (t: number, o: number) => new Date(t + o * 60000).toISOString().slice(0, 10)

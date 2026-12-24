@@ -2,7 +2,7 @@ import { parseFlag } from '../domain/brands'
 import type { Cell, Sheet } from './xlsx'
 import type { Legacy, Player } from '../domain/types'
 import { ELO_MIDDLE, eloFromRanks, strength } from '../domain/rating'
-import { norm, uid } from '../domain/util'
+import { gripLevel, norm, uid } from '../domain/util'
 
 export const TARGETS = {
   name: 'Player name', id: 'Player ID', brand: 'Brand', model: 'Model', weightG: 'Weight (g)', active: 'Active', startElo: 'Start Elo', seedRank: 'Seed rank',
@@ -69,9 +69,10 @@ export function plan(sheet: Sheet, map: Mapping, rankBy: RankBy, existing: Playe
     const given = number(get(r, 'startElo'))
     const id = text(get(r, 'id'))
     if (id && byId.get(id) && byName.get(norm(name)) && byName.get(norm(name))!.id !== id) return bad('this name belongs to another player ID')
-    const old = (id && byId.get(id)) || byName.get(norm(name)), gripCell = text(get(r, 'grip')), gripRead = number(get(r, 'grip')), listGrip = gripRead !== undefined && gripRead >= 1 && gripRead <= 5 ? Math.round(gripRead) : undefined
-    // A grip level set in the app stays; the list only fills gaps.
-    const grip = old?.grip ?? listGrip, gripNote = gripCell && listGrip === undefined ? 'Grip must be 1 to 5, not used' : listGrip !== undefined && grip !== listGrip ? `Grip ${grip} from the app stays (list: ${listGrip})` : undefined
+    const old = (id && byId.get(id)) || byName.get(norm(name)), gripCell = text(get(r, 'grip')), listGrip = gripLevel(number(get(r, 'grip')))
+    // A grip level set in the app stays; the list only fills gaps. Earlier versions rounded the list to whole levels, so its finer value replaces such a level.
+    const rounded = old?.grip !== undefined && listGrip !== undefined && old.grip !== listGrip && old.grip === Math.round(listGrip)
+    const grip = rounded ? listGrip : old?.grip ?? listGrip, gripNote = gripCell && listGrip === undefined ? 'Grip must be 1 to 5, not used' : listGrip !== undefined && grip !== listGrip ? `Grip ${grip} from the app stays (list: ${listGrip})` : undefined
     const pct = (n?: number) => n === undefined ? undefined : n <= 1 ? Math.round(n * 1000) / 10 : n
     const details = {
       brand: text(get(r, 'brand')), model: text(get(r, 'model')), weightG: number(get(r, 'weightG')), tungsten: pct(number(get(r, 'tungsten'))), lengthMm: number(get(r, 'lengthMm')), diameterMm: number(get(r, 'diameterMm')), grip,

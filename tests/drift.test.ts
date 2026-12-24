@@ -33,6 +33,7 @@ D('drift', () => {
   it('relates grip to drift', () => {
     const ps = Array.from({ length: 15 }, (_, i) => player('p' + i)).map((p, i) => ({ ...p, grip: 1 + (i % 5), legacy: { fives: 14 - (i % 5) + (i % 3), ones: 14 + (i % 5), darts: 2000 } }))
     const x = gripLink(ps, driftTable(ps, [])); expect(x.verdict).toBe('right'); expect(x.slope!).toBeCloseTo(0.02, 2); expect(x.rows.map(r => r.sets)).toEqual([3, 3, 3, 3, 3])
+    const fine = ps.map((p, i) => ({ ...p, grip: Math.min(5, p.grip + (i % 4) / 4) })), y = gripLink(fine, driftTable(fine, [])); expect(y.sets).toBe(15); expect(y.rows.reduce((n, r) => n + r.sets, 0)).toBe(15); expect(y.verdict).toBe('right')
     expect(gripLink(ps.slice(0, 9), driftTable(ps, [])).verdict).toBe('few')
     const flat = ps.map((p, i) => ({ ...p, grip: 1 + ((i * 7) % 4) })).map((p, i) => ({ ...p, legacy: { fives: 12 + (i % 3), ones: 14 - (i % 4), darts: 2000 } })); expect(gripLink(flat, driftTable(flat, [])).verdict).toBe('none')
   })

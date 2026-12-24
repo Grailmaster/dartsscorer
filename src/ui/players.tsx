@@ -71,6 +71,14 @@ async function shrink(file: File): Promise<string> {
   return c.toDataURL('image/jpeg', 0.84)
 }
 const SETUP: (keyof Setup & keyof Player)[] = ['model', 'weightG', 'shaft', 'flight', 'point']
+/** Grip from 1 to 5 in quarter steps: slide for a rough value, tap minus or plus for the exact one. */
+function GripInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const n = value === '' ? null : Number(value), step = (d: number) => onChange(String(n === null ? 3 : Math.min(5, Math.max(1, n + d))))
+  return <div className="field grip"><span>Grip, from 1 (smooth) to 5 (very grippy)</span><div><button type="button" aria-label="Less grip" disabled={n !== null && n <= 1} onClick={() => step(-0.25)}>−</button>
+    <input type="range" aria-label="Grip" aria-valuetext={n === null ? 'Not rated' : String(n)} className={n === null ? 'unset' : ''} min={1} max={5} step={0.25} value={n ?? 3} onChange={e => onChange(e.target.value)} />
+    <b>{n === null ? '–' : n.toFixed(2)}</b><button type="button" aria-label="More grip" disabled={n !== null && n >= 5} onClick={() => step(0.25)}>+</button></div>
+    {n === null ? <small className="muted">Not rated yet</small> : <button type="button" className="link" onClick={() => onChange('')}>Remove rating</button>}</div>
+}
 export function PlayerForm({ id }: { id?: string }) {
   const old = useStore(s => s.players.find(p => p.id === id)), d = useDerived()
   const [f, setF] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(old ?? { name: '', startElo: ELO_MIDDLE }).filter(([, v]) => typeof v !== 'object' && v !== undefined).map(([k, v]) => [k, k === 'startElo' ? String(Math.round(Number(v))) : String(v)])))
@@ -100,7 +108,7 @@ export function PlayerForm({ id }: { id?: string }) {
       <div className="row2">{text('brand', 'Brand', 'text', { list: 'brands' })}{text('model', 'Model')}</div><datalist id="brands">{[...brands].sort((a, b) => a.localeCompare(b)).map(b => <option key={b} value={b} />)}</datalist>
       <Field label="Flag"><select value={f.flag ?? ''} onChange={e => setF({ ...f, flag: e.target.value })}><option value="">{brandFlag(f.brand) ? `From the brand: ${countryName(brandFlag(f.brand))}` : 'None known for this brand'}</option><optgroup label="Often used">{COUNTRIES.slice(0, 6).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</optgroup><optgroup label="Others">{COUNTRIES.slice(6).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</optgroup><option value={NO_FLAG}>No flag</option></select></Field>
       <div className="row2">{text('weightG', 'Weight (g)', 'number')}{text('tungsten', 'Tungsten (%)', 'number')}</div>
-      <Choice label="Grip, from 1 (smooth) to 5 (very grippy)" value={f.grip ?? ''} options={[['', '–'], ...['1', '2', '3', '4', '5'].map(g => [g, g] as const)]} onChange={v => setF({ ...f, grip: v })} />
+      <GripInput value={f.grip ?? ''} onChange={v => setF({ ...f, grip: v })} />
       <div className="row2">{text('shaft', 'Shaft')}{text('flight', 'Flight')}</div>
       <div className="row2">{text('point', 'Point')}{text('startElo', rated ? 'Start Elo (fixed)' : 'Start Elo', 'number', { disabled: rated })}</div>
       {played && changed && <Choice label="Equipment has changed" value={asNew ? 'new' : 'fix'} options={[['new', 'New set-up from today'], ['fix', 'Correct a mistake']]} onChange={v => setAsNew(v === 'new')} />}

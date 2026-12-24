@@ -78,6 +78,9 @@ D('player list', () => {
     const grips = (v: (string | number | null)[]): Sheet => ({ name: 'S', rows: [['Player Name', 'Grip'], ...v.map((g, i) => ['G' + i, g])] }), g1 = grips([3, 5, null, 7]), gm = guess([g1]), in1 = plan(g1, gm, 'none', [], 0)
     expect(in1.map(r => r.player!.grip)).toEqual([3, 5, undefined, undefined]); expect(in1[3].message).toContain('1 to 5')
     const edited = in1.map(r => ({ ...r.player!, grip: 4 })), in2 = plan(grips([3, null, 2, 4]), gm, 'none', edited, 0); expect(in2.map(r => r.player!.grip)).toEqual([4, 4, 4, 4]); expect(in2[0].message).toContain('list: 3')
+    expect(plan(grips([2.75, '3,25', '1.5', 2.8]), gm, 'none', [], 0).map(r => r.player!.grip)).toEqual([2.75, 3.25, 1.5, 2.75])
+    // 4 may come from an import that rounded 3.75. A level that differs by more was set by hand.
+    expect(plan(grips([3.75, 3.25, 4, 4.25]), gm, 'none', edited, 0).map(r => r.player!.grip)).toEqual([3.75, 4, 4, 4.25])
     const dup = { ...s[0], rows: [...s[0].rows, ['falcon 23G'], [null, 'Target']] }; expect(plan(dup, g, 'none', [], 0).slice(3).map(r => r.message)).toEqual(['Players, row 5: same name as row 2', 'Players, row 6: no player name'])
   })
 })

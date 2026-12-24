@@ -3,6 +3,7 @@ import { get, useStore } from '../data/store'
 import * as A from '../data/actions'
 import { describe, poolOf, replay, type Rules } from '../domain/match'
 import { allFixtures, fixtureTitle } from '../domain/competition'
+import { canDraw } from '../domain/swiss'
 import { legRecords, matchStats } from '../domain/stats'
 import type { Competition, Fixture, MatchDoc } from '../domain/types'
 import type { Side } from '../domain/x01'
@@ -41,7 +42,7 @@ export function Home() {
     <button className="icon gear" aria-label="Settings" onClick={() => go('settings')}><Icon n="gear" /></button></div>
     {!players.length ? <Empty action={<div className="actions"><button className="primary" onClick={() => go('import')}>Import Excel</button><button onClick={() => go('player/new')}>Add player</button></div>}>Add two dart sets to start a match.</Empty> : <>
       {live && <button className="card resume" onClick={() => go('scorer/' + live.id)}><small>Resume match</small><Rest m={live} /></button>}
-      {running.map(c => { const f = nextFixture(c); return <div key={c.id} className="card"><button className="link" onClick={() => go('tournaments/' + c.id)}>{c.name}{c.season ? ` · Season ${c.season}` : ''}<Icon n="arrow" /></button>{f ? <><p className="versus"><b><Flag p={d.byId.get(f.a!)} />{d.byId.get(f.a!)?.name}</b><i>v</i><b><Flag p={d.byId.get(f.b!)} />{d.byId.get(f.b!)?.name}</b></p><small>{fixtureTitle(c, f)}</small>{!live && <button className="primary wide" onClick={() => playFixture(c, f)}>Play next fixture</button>}</> : <p className="muted">{c.mode === 'league' && !c.closed ? 'All matches played. Close the regular season.' : 'No match is ready.'}</p>}</div> })}
+      {running.map(c => { const f = nextFixture(c); return <div key={c.id} className="card"><button className="link" onClick={() => go('tournaments/' + c.id)}>{c.name}{c.season ? ` · Season ${c.season}` : ''}<Icon n="arrow" /></button>{f ? <><p className="versus"><b><Flag p={d.byId.get(f.a!)} />{d.byId.get(f.a!)?.name}</b><i>v</i><b><Flag p={d.byId.get(f.b!)} />{d.byId.get(f.b!)?.name}</b></p><small>{fixtureTitle(c, f)}</small>{!live && <button className="primary wide" onClick={() => playFixture(c, f)}>Play next fixture</button>}</> : <p className="muted">{c.mode === 'league' && !c.closed ? 'All matches played. Close the regular season.' : canDraw(c) ? 'Round finished. Draw the next round.' : 'No match is ready.'}</p>}</div> })}
       <div className="actions"><button className={live || running.length ? '' : 'primary'} onClick={() => go('play')}>Quick match</button><button onClick={() => go('tournaments/new')}>New tournament</button></div>
       {cloud.target && cloud.on && cloud.error && !/^No connection/.test(cloud.error) && <div className="card warnbox"><p>Sync has stopped. {cloud.error}</p><button onClick={() => go('settings/sync')}>Open sync settings</button></div>}
       {stale && <div className="card warnbox"><p>Some changes are not backed up. A backup protects your seasons if this phone is lost.</p><button onClick={() => go('settings/data')}>Back up now</button></div>}

@@ -12,7 +12,7 @@ export interface Legacy { first9?: number; average?: number; darts?: number; n18
 export interface Player {
   id: string; name: string; active: boolean; startElo: number; eloSource: 'entered' | 'estimated'
   brand?: string; model?: string; weightG?: number; tungsten?: number; lengthMm?: number; diameterMm?: number
-  /** 1 = smooth, 5 = very strong grip. */
+  /** 1 = smooth, 5 = very strong grip, in quarter steps. */
   grip?: number
   year?: number; price?: number
   /** Country code, 'NONE' for no flag, or empty to follow the brand. */
@@ -40,19 +40,23 @@ export interface Fixture {
   id: string; round: number; slot: number; a: string | null; b: string | null
   srcA?: string; srcB?: string; starter: Side; rules?: Rules; matchId?: string; outcome?: Outcome; cancelled?: boolean
 }
-export interface Stage { id: string; type: 'table' | 'qualify' | 'bracket' | 'playoff'; name: string; division?: number; fixtures: Fixture[] }
+/** Why a Swiss round was drawn this way. `gap` is the sum of point differences in its pairs. */
+export interface SwissDraw { round: number; rematches: string[][]; gap: number; bye?: string }
+export interface Stage { id: string; type: 'table' | 'qualify' | 'bracket' | 'playoff' | 'swiss'; name: string; division?: number; fixtures: Fixture[]; draws?: SwissDraw[] }
 export interface Entry { id: string; seed: number; elo: number; division?: number; state: 'active' | 'withdrawn' }
 export interface CompConfig {
   rules: Rules; rated: boolean
   schedule?: 'single' | 'double' | 'games'; games?: number
   divisions?: number; size?: number; playoffRules?: Rules
+  /** Number of rounds in a Swiss tournament. */
+  rounds?: number
   /** Main draw size for cups. */
   field?: number
   /** Legs to win by players left, e.g. {64: 4, 32: 5}. 0 = qualifying. */
   legsByRound?: Record<number, number>
 }
 export interface Competition {
-  id: string; name: string; mode: 'league' | 'roundrobin' | 'cup'; status: 'active' | 'completed'
+  id: string; name: string; mode: 'league' | 'roundrobin' | 'cup' | 'swiss'; status: 'active' | 'completed'
   seed: number; createdAt: number; revision: number; season?: number; parentId?: string
   config: CompConfig; entries: Entry[]; stages: Stage[]; waitlist: string[]
   /** League: the regular season is locked. */

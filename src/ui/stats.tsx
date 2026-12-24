@@ -169,9 +169,9 @@ function Thrower({ ms }: { ms: MatchDoc[] }) {
 /** Does a stronger grip pull the dart to one side? One point per set. */
 function GripAndDrift({ d }: { d: Derived }) {
   const x = gripLink([...d.byId.values()], d.drift), side = (v: number) => `${pct(Math.abs(v))} ${v >= 0 ? 'right' : 'left'}`
-  return <section><h2>Grip and drift</h2><p>{x.verdict === 'few' ? `Rate the grip of at least 10 sets, on three or more levels, to see whether grip changes your drift. Usable so far: ${x.sets}.`
-    : x.verdict === 'none' ? 'No clear link between grip and drift so far.' : <><b>A stronger grip goes with more drift to the {x.verdict}.</b> Each grip step moves {pct(Math.abs(x.slope!))} of your darts, give or take {pct(x.margin)}.</>}</p>
-    {x.rows.length > 0 && <div className="scroll"><table className="mini"><thead><tr><th>Grip</th><th>Sets</th><th>Mean drift</th><th>Lean left</th><th>Lean right</th></tr></thead><tbody>{x.rows.map(r => <tr key={r.grip}><td>{r.grip}</td><td>{r.sets}</td><td>{side(r.drift)}</td><td>{r.left}</td><td>{r.right}</td></tr>)}</tbody></table></div>}</section>
+  return <section><h2>Grip and drift</h2><p>{x.verdict === 'few' ? `Rate the grip of at least 10 sets, from at least three whole levels, to see whether grip changes your drift. Usable so far: ${x.sets}.`
+    : x.verdict === 'none' ? 'No clear link between grip and drift so far.' : <><b>A stronger grip goes with more drift to the {x.verdict}.</b> Each full grip level moves {pct(Math.abs(x.slope!))} of your darts, give or take {pct(x.margin)}.</>}</p>
+    {x.rows.length > 0 && <div className="scroll"><table className="mini"><thead><tr><th>Grip</th><th>Sets</th><th>Mean drift</th><th>Lean left</th><th>Lean right</th></tr></thead><tbody>{x.rows.map(r => <tr key={r.grip}><td>{r.grip === 5 ? 5 : `${r.grip}–${r.grip + 0.75}`}</td><td>{r.sets}</td><td>{side(r.drift)}</td><td>{r.left}</td><td>{r.right}</td></tr>)}</tbody></table></div>}</section>
 }
 function Progress({ d, first }: { d: Derived; first?: string }) {
   // A slot keeps its colour when another set is removed.
