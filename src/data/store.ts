@@ -10,7 +10,7 @@ export interface Asset { id: string; mime: string; data: string }
 export interface Settings {
   showCheckout: boolean; showTarget: boolean; animations: boolean; vibration: boolean
   showStats: boolean; scope: 'leg' | 'match'
-  effects: boolean; caller: 'off' | 'scores' | 'full' | 'arena'; names: boolean; checkoutCalls: boolean; crowd: boolean; volume: number; voice: string
+  effects: boolean; caller: 'off' | 'scores' | 'full' | 'arena'; names: boolean; checkoutCalls: boolean; crowd: boolean; crowdScores: boolean; crowdFinishes: boolean; crowdLaugh: boolean; crowdAww: boolean; crowdMurmur: boolean; volume: number; voice: string
   awake: boolean; favourites: Record<string, string>; minutesPerLeg: number
   /** Scoring darts of a set that count towards TOP. */
   topWindow: number
@@ -19,7 +19,7 @@ export interface Settings {
 }
 export const DEFAULTS: Settings = {
   showCheckout: true, showTarget: true, animations: true, vibration: true, showStats: true, scope: 'leg',
-  effects: true, caller: 'full', names: true, checkoutCalls: true, crowd: true, volume: 0.9, voice: '',
+  effects: true, caller: 'full', names: true, checkoutCalls: true, crowd: true, crowdScores: true, crowdFinishes: true, crowdLaugh: true, crowdAww: true, crowdMurmur: true, volume: 0.9, voice: '',
   awake: true, favourites: {}, minutesPerLeg: 3, topWindow: 2000, showDrift: true,
   lastRules: { start: 501, in: 'straight', out: 'double', legsToWin: 1, setsToWin: 1 }, lastRated: true, lastPlayers: [],
 }

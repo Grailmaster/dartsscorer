@@ -14,6 +14,8 @@ import { ScoreboardSettings } from './settings'
 import { LegOverview, SideBySide } from './stats'
 import { Flag } from './flag'
 import { call, holdOutput, hush, thud } from './caller'
+import { murmur, prepareCrowd, quiet, react } from './crowd'
+import { reaction } from '../domain/crowd'
 
 const lastVisit = (st: MatchState): Visit | undefined => st.legs.at(-1)?.visits.at(-1)
 /** Name for the caller: the spoken alias if the set has one. */
@@ -57,7 +59,7 @@ export function Scorer({ id }: { id: string }) {
     const now = get().matches.find(x => x.id === id)
     if (!now || now.darts.length === before) return
     thud(f === 'M'); if (cfg.vibration) navigator.vibrate?.(12)
-    setFlash(n => n + 1); announce(now)
+    setFlash(n => n + 1); announce(now); react(reaction(now))
   }
   const speaks = cfg.caller !== 'off'
   useEffect(() => {
@@ -66,7 +68,16 @@ export function Scorer({ id }: { id: string }) {
     hold(); document.addEventListener('visibilitychange', hold)
     return () => { document.removeEventListener('visibilitychange', hold); holdOutput(false) }
   }, [speaks])
-  const undo = () => { hush(); void run(() => A.undo(id)) }
+  const murmurs = cfg.crowd && cfg.crowdMurmur
+  useEffect(() => { if (cfg.crowd) prepareCrowd() }, [cfg.crowd])
+  useEffect(() => {
+    if (!murmurs) return
+    let end = () => {}
+    const turn = () => { end(); end = document.visibilityState === 'visible' ? murmur() : () => {} }
+    turn(); document.addEventListener('visibilitychange', turn)
+    return () => { document.removeEventListener('visibilitychange', turn); end() }
+  }, [murmurs])
+  const undo = () => { hush(); quiet(); void run(() => A.undo(id)) }
   useEffect(() => {
     if (begun.current || !m || m.status !== 'live') return
     begun.current = true
@@ -99,7 +110,7 @@ export function Scorer({ id }: { id: string }) {
   const fresh = !st.visit && visits.length > 0
   /** What a number key means under the chosen multiplier. There is no treble 25. */
   const fieldOf = (n: number): Field | null => n === 25 ? m.mult === 'S' ? 'SB' : m.mult === 'D' ? 'DB' : null : (m.mult + n) as Field
-  const leave = async () => { hush(); back('home') }
+  const leave = async () => { hush(); quiet(); back('home') }
 
   return <div className={'scorer' + (cfg.animations ? '' : ' still')}>
     <header className="top">

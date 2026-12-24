@@ -9,20 +9,27 @@ import { label, parseField } from '../domain/x01'
 import { uid } from '../domain/util'
 import { Choice, Dialog, Field, Page, Stepper, Tabs, Toggle, confirm, download, go, run, toast } from './common'
 import { bestVoice, call, say, voices } from './caller'
+import { play, RECORDINGS } from './crowd'
+import type { Sound } from '../domain/crowd'
 
 declare const __VERSION__: string
 export const save = (p: Partial<Cfg>) => run(() => commit(() => ({ settings: p })))
+const HEAR: [Sound, string][] = [['roar-180', 'Hear 180'], ['applause-big', 'Hear big applause'], ['applause-short', 'Hear short applause'], ['crowd-laugh', 'Hear laugh'], ['crowd-aww', 'Hear near miss']]
 export function ScoreboardSettings() {
   const s = useStore(x => x.settings), [, tick] = useState(0)
   useEffect(() => { const f = () => tick(n => n + 1); if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', f); return () => { if ('speechSynthesis' in window) speechSynthesis.removeEventListener?.('voiceschanged', f) } }, [])
   const t = (k: keyof Cfg, l: string, hint?: string) => <Toggle label={l} hint={hint} value={!!s[k]} onChange={v => save({ [k]: v })} />
   return <div className="form groups">
     <section className="card"><h3>Checkout</h3>{t('showCheckout', 'Show checkout suggestions')}{t('showTarget', 'Show target shortcut', 'Records misses at a double with one tap')}{t('showDrift', 'Show drift before the throw', 'For sets that tend to go left or right')}</section>
-    <section className="card"><h3>Audio</h3>{t('effects', 'Sound effects')}
+    <section className="card"><h3>Audio</h3><Field label="Volume"><input type="range" min={0.1} max={1} step={0.1} value={s.volume} onChange={e => save({ volume: +e.target.value })} /></Field>{t('effects', 'Sound effects')}
     <Choice label="Caller" value={s.caller} options={[['off', 'Off'], ['scores', 'Scores only'], ['full', 'Full match'], ['arena', 'Arena']]} onChange={v => save({ caller: v })} />
-    {s.caller !== 'off' && <>{t('names', 'Player names')}{t('checkoutCalls', 'Checkout calls')}{t('crowd', 'Crowd')}
+    {s.caller !== 'off' && <>{t('names', 'Player names')}{t('checkoutCalls', 'Checkout calls')}
       <Field label="Voice" hint={voices().length ? 'English voices this browser offers. Each browser has its own list.' : 'This browser offers no list of English voices, so it picks the voice itself.'}><select value={s.voice} onChange={e => save({ voice: e.target.value })}><option value="">Best British voice{voices().length ? ` (${bestVoice(voices())!.name})` : ''}</option>{voices().map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)}</select></Field>
-      <Field label="Volume"><input type="range" min={0.1} max={1} step={0.1} value={s.volume} onChange={e => save({ volume: +e.target.value })} /></Field><button onClick={() => { call.score(180); if (!voices().length) toast('No English voice found on this device.') }}>Test caller</button></>}</section>
+      <button onClick={() => { call.score(180); if (!voices().length) toast('No English voice found on this device.') }}>Test caller</button></>}</section>
+    <section className="card"><h3>Crowd</h3>{t('crowd', 'Crowd')}{!RECORDINGS.size && <p className="muted">The recordings are still missing, so the crowd stays silent for now.</p>}
+      {s.crowd && <>{t('crowdScores', 'High scores', 'Roar for 180, applause from 140')}{t('crowdFinishes', 'Finishes', 'Applause for a checkout of 100 or more, and for the match')}{t('crowdLaugh', 'Laugh at 1, 5 and 20', 'One single of each in the same visit')}{t('crowdAww', 'Near misses', 'Bust on a finish, or two missed darts for the match')}
+        {RECORDINGS.has('crowd-ambience') && t('crowdMurmur', 'Murmur of the hall')}
+        {RECORDINGS.size > 0 && <div className="actions quiet">{HEAR.filter(([k]) => RECORDINGS.has(k)).map(([k, l]) => <button key={k} onClick={() => play(k)}>{l}</button>)}</div>}</>}</section>
     <section className="card"><h3>Visual</h3>{t('showStats', 'Show statistics')}<Choice label="Statistics scope" value={s.scope} options={[['leg', 'Current leg'], ['match', 'Whole match']]} onChange={v => save({ scope: v })} />{t('animations', 'Animations')}</section>
     <section className="card"><h3>Device</h3>{t('vibration', 'Vibration feedback')}{'wakeLock' in navigator ? t('awake', 'Keep screen awake') : <p className="muted">Keep screen awake: unavailable on this device.</p>}</section>
   </div>
