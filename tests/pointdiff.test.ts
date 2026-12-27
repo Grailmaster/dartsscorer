@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { fillPoints, pointDiffs, scored } from '../src/domain/pointdiff'
 import { allFixtures, createCompetition, setResult, withdraw } from '../src/domain/competition'
 import { standings } from '../src/domain/league'
+import { matchStats } from '../src/domain/stats'
 import type { MatchDoc } from '../src/domain/types'
 import { R } from './x01.test'
 
@@ -37,4 +38,7 @@ test('older results get their points while a tournament runs, not after it has e
   const played = setResult(c, f.id, 'm', { kind: 'played', winner: 0, legs: [1, 0], sets: [0, 0] }).comp, [x] = fillPoints([played], ms)
   expect(allFixtures(x)[0].outcome!.points).toEqual([61, 60]); expect(fillPoints([x], ms)[0]).toBe(x)
   const done: typeof played = { ...played, status: 'completed' }; expect(fillPoints([done], ms)[0]).toBe(done)
+})
+test('match statistics give the same points as the tables', () => {
+  for (const m of [match('m', 'a', 'b'), match('m', 'a', 'b', { darts })]) expect(matchStats(m).map(a => a.points)).toEqual(scored(m))
 })

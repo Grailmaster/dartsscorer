@@ -8,7 +8,7 @@ import { avg3, doublesHit, first9, matchStats, type Agg } from '../domain/stats'
 import { SCORING_ABOVE } from '../domain/rating'
 import type { MatchDoc } from '../domain/types'
 import { driftLabel, useDerived } from './derived'
-import { Choice, Dialog, Icon, back, confirm, go, num, pct, run, toast, Field as Labelled } from './common'
+import { Choice, Dialog, Icon, back, confirm, go, num, pct, run, signed, toast, Field as Labelled } from './common'
 import { Board } from './board'
 import { ScoreboardSettings } from './settings'
 import { LegOverview, SideBySide } from './stats'
@@ -161,7 +161,9 @@ type Cmp = [shown: string, value: number | null]
 /** The main figures of both sides. The better one is green and bold. High visits are compared per visit, darts thrown not at all. */
 export function Compare({ m, leg }: { m: MatchDoc; leg?: number }) {
   const both = matchStats(m, leg), row = (f: (a: Agg) => Cmp[]) => both.map(f) as [Cmp[], Cmp[]]
+  const gap = both[0].points - both[1].points, thrown = both[0].visits + both[1].visits > 0
   const rows: [string, [Cmp[], Cmp[]]][] = [
+    ['Point difference', [gap, -gap].map((n): Cmp[] => [[thrown ? signed(n) : '—', n]]) as [Cmp[], Cmp[]]],
     ['3-dart average', row(a => [[num(avg3(a)), avg3(a)]])], ['First 9', row(a => [[num(first9(a)), first9(a)]])], ['Doubles hit', row(a => [[pct(doublesHit(a)) + (a.tries ? ` (${a.hits}/${a.tries})` : ''), doublesHit(a)]])],
     ['Best visit', row(a => [[String(a.bestVisit), a.visits ? a.bestVisit : null]])], ['100+ / 140+ / 180', row(a => [2, 4, 6].map((i): Cmp => [String(a.over[i]), a.visits ? a.over[i] / a.visits : null]))],
     ['High finish', row(a => [[a.highOut ? String(a.highOut) : '—', a.highOut]])], ['Darts thrown', row(a => [[String(a.darts), null]])],

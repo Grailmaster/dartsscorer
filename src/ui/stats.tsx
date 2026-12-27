@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useStore } from '../data/store'
 import { avg3, share, BINS, collect, doublesHit, empty, first12, first9, legRecords, numberRate, OVER, rate2019, streak, trebleRate, matchStats, type Agg } from '../domain/stats'
 import { moves, past, ranks, type Move } from '../domain/moves'
@@ -7,7 +7,7 @@ import { topTable } from '../domain/rating'
 import { poolOf, replay } from '../domain/match'
 import { label, type Field as BoardField } from '../domain/x01'
 import type { MatchDoc } from '../domain/types'
-import { Avatar, Choice, Empty, Field, Page, Rank, Tabs, date, go, num, pct } from './common'
+import { Avatar, Choice, Empty, Field, Page, Rank, Tabs, date, go, num, pct, signed } from './common'
 import { topNote, useDerived, type Derived } from './derived'
 import { eloTable } from '../domain/rating'
 import { LineChart, type Series } from './chart'
@@ -69,7 +69,7 @@ const worth = (m: Metric, a: Agg) => m.group === 'High visits' ? r(m.get(a) ?? 0
 /** Every figure of two sides next to each other. The better one is marked where better has a meaning. */
 export function SideBySide({ names, a, b, match }: { names: [string, string]; a: Agg; b: Agg; /** One match only, so results over many matches are left out. */ match?: boolean }) {
   return <table className="sides"><thead><tr><th className="l">Better value marked</th>{names.map((n, i) => <th key={i}>{n}</th>)}</tr></thead>{GROUPS.map(g => <tbody key={g}><tr className="group"><th colSpan={3} className="l">{g}</th></tr>
-    {METRICS.filter(m => m.group === g && !(match && /^(played|won|winrate|streak|bestMatch)$/.test(m.key))).map(m => { const x = worth(m, a), y = worth(m, b), best = NEUTRAL.test(m.key) || x === null || y === null || x === y ? -1 : (x > y) !== !!m.low ? 0 : 1; return <tr key={m.key}><td className="l">{m.label}</td>{[a, b].map((s, i) => <td key={i} className={best === i ? 'best' : ''}>{m.show(m.get(s))}{m.group === 'High visits' && visits(m.key, s) > 0 && <small>{pct((m.get(s) ?? 0) / visits(m.key, s), m.key === 'o180' ? 2 : 1)}</small>}{fromList(m.key, s) && <Excel />}</td>)}</tr> })}</tbody>)}</table>
+    {METRICS.filter(m => m.group === g && !(match && /^(played|won|winrate|streak|bestMatch)$/.test(m.key))).map(m => { const x = worth(m, a), y = worth(m, b), best = NEUTRAL.test(m.key) || x === null || y === null || x === y ? -1 : (x > y) !== !!m.low ? 0 : 1; return <Fragment key={m.key}><tr><td className="l">{m.label}</td>{[a, b].map((s, i) => <td key={i} className={best === i ? 'best' : ''}>{m.show(m.get(s))}{m.group === 'High visits' && visits(m.key, s) > 0 && <small>{pct((m.get(s) ?? 0) / visits(m.key, s), m.key === 'o180' ? 2 : 1)}</small>}{fromList(m.key, s) && <Excel />}</td>)}</tr>{match && m.key === 'points' && <tr><td className="l">Point difference</td>{[a.points - b.points, b.points - a.points].map((n, i) => <td key={i} className={n > 0 ? 'best' : ''}>{signed(n)}</td>)}</tr>}</Fragment> })}</tbody>)}</table>
 }
 /** Each leg at a glance: darts, average, and the checkout or the points left. */
 export function LegOverview({ m }: { m: MatchDoc }) {
