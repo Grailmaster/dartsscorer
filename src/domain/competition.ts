@@ -2,7 +2,7 @@ import type { CompConfig, Competition, Entry, Fixture, Outcome, Stage } from './
 import type { Rules } from './match'
 import { circle, standings, tableFixtures } from './league'
 import { canDraw, drawRound, lastRound, swissStage, swissTable } from './swiss'
-import { cmp, norm, rng, uid } from './util'
+import { cmp, norm, rng, shuffle, uid } from './util'
 
 export interface Seeded { id: string; name: string; elo: number }
 export const seedOrder = (list: Seeded[]) => [...list].sort((a, b) => b.elo - a.elo || cmp(norm(a.name), norm(b.name)) || cmp(a.id, b.id))
@@ -42,6 +42,13 @@ export function createCompetition(name: string, mode: Competition['mode'], playe
     if (order.length < 2) throw new Error('Select at least 2 players.')
     comp.entries = order.map(p => entry(p))
     comp.stages.push({ id: uid(), type: 'table', name: 'Table', fixtures: tableFixtures(order.map(p => p.id), config.schedule === 'double' ? 'double' : 'single', undefined, seed) })
+  } else if (mode === 'gauntlet') {
+    const tested = order.find(p => p.id === config.tested)
+    if (!tested) throw new Error('Choose the set you want to test.')
+    if (order.length < 2) throw new Error('Select at least 1 opponent.')
+    comp.entries = [tested, ...order.filter(p => p !== tested)].map(p => entry(p))
+    const rivals = shuffle(comp.entries.slice(1).map(e => e.id), rng(seed)), times = config.schedule === 'double' ? 2 : 1
+    comp.stages.push({ id: uid(), type: 'table', name: 'Matches', fixtures: Array.from({ length: times * rivals.length }, (_, i): Fixture => ({ id: uid(), round: i + 1, slot: 0, a: tested.id, b: rivals[i % rivals.length], starter: ((i + (rivals.length % 2 ? 0 : Math.floor(i / rivals.length))) % 2) as 0 | 1 })) })
   } else if (mode === 'swiss') {
     if (order.length < 4) throw new Error('Select at least 4 players.')
     if (!config.rounds || config.rounds < 1 || config.rounds > order.length - 1) throw new Error(`Choose 1 to ${order.length - 1} rounds.`)
@@ -73,7 +80,7 @@ export const allFixtures = (c: Competition) => c.stages.flatMap(s => s.fixtures)
 const winnerId = (f?: Fixture) => f?.outcome ? (f.outcome.winner === 1 ? f.b : f.a) : null
 const loserId = (f?: Fixture) => f?.outcome ? (f.outcome.winner === 1 ? f.a : f.b) : null
 export const champion = (c: Competition): string | null => {
-  if (c.status !== 'completed') return null
+  if (c.status !== 'completed' || c.mode === 'gauntlet') return null
   if (c.mode === 'cup') return winnerId(c.stages.find(s => s.type === 'bracket')?.fixtures.at(-1))
   return (c.mode === 'swiss' ? swissTable : standings)(c, c.stages[0])[0]?.id ?? null
 }
@@ -132,7 +139,7 @@ export function settle(c: Competition): Competition {
     else if (!f.outcome) f.cancelled = !!(f.a && f.b && (gone.has(f.a) || gone.has(f.b)))
   }
   const open = allFixtures(c).some(f => !f.outcome && !f.cancelled)
-  if (c.mode === 'roundrobin') c.status = open ? 'active' : 'completed'
+  if (c.mode === 'roundrobin' || c.mode === 'gauntlet') c.status = open ? 'active' : 'completed'
   if (c.mode === 'league') c.status = c.closed && !open ? 'completed' : 'active'
   return c
 }
@@ -183,6 +190,8 @@ export interface EntryOption { kind: 'redraw' | 'expand' | 'bye' | 'waitlist'; l
 /** Ways in which a new set can join, limited to those that can be carried out. */
 export function entryOptions(c: Competition): EntryOption[] {
   const out: EntryOption[] = [], fx = allFixtures(c)
+  // More opponents make the estimate better, also after the last match.
+  if (c.mode === 'gauntlet') return c.entries[0].state === 'active' ? [{ kind: 'expand', label: 'Add as opponent', detail: 'Adds its matches at the end.' }] : out
   if (c.status === 'completed') return out
   const started = fx.some(f => f.matchId)
   if (c.mode === 'cup') {
@@ -230,6 +239,10 @@ export function addEntry(c0: Competition, p: Seeded, o: EntryOption): Competitio
   const s = c.stages.find(s => s.type === 'table' && s.division === o.division)!
   const rivals = c.entries.filter(e => e.id !== p.id && e.state === 'active' && e.division === o.division)
   const times = c.config.schedule === 'double' ? 2 : 1, base = Math.max(0, ...s.fixtures.map(f => f.round))
+  if (c.mode === 'gauntlet') {
+    for (let t = 1; t <= times; t++) s.fixtures.push({ id: uid(), round: base + t, slot: 0, a: c.config.tested!, b: p.id, starter: ((base + t + 1) % 2) as 0 | 1 })
+    return settle(c)
+  }
   for (let t = 0; t < times; t++) rivals.forEach((r, i) => s.fixtures.push({ id: uid(), round: base + 1 + t * rivals.length + i, slot: 0, a: p.id, b: r.id, starter: ((i + t) % 2) as 0 | 1 }))
   return settle(c)
 }
@@ -277,6 +290,7 @@ export function nextSeason(c: Competition, isActive: (id: string) => boolean): N
 /** Rough size of a competition before it is created. */
 export function plannedMatches(mode: Competition['mode'], n: number, cfg: CompConfig): number {
   if (mode === 'cup') return Math.max(0, n - 1)
+  if (mode === 'gauntlet') return Math.max(0, n - 1) * (cfg.schedule === 'double' ? 2 : 1)
   if (mode === 'swiss') return Math.floor(n / 2) * (cfg.rounds ?? 0)
   const perTable = (k: number) => {
     const rounds = circle(Array.from({ length: k }, (_, i) => String(i))), full = rounds.flat().length
@@ -288,6 +302,7 @@ export const stageOf = (c: Competition, fixtureId: string): Stage | undefined =>
 export const fixtureTitle = (c: Competition, f: Fixture): string => {
   const s = stageOf(c, f.id)!
   if (s.type === 'bracket') return roundName(c.config.field! / 2 ** (f.round - 1))
+  if (c.mode === 'gauntlet') return `Match ${f.round}`
   if (s.type === 'swiss') return `Round ${f.round}`
   return s.type === 'table' ? `${c.mode === 'league' ? s.name + ' · ' : ''}Round ${f.round}` : s.name
 }

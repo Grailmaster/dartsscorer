@@ -5,6 +5,7 @@ import type { Competition, MatchDoc, Outcome, Player } from '../domain/types'
 import type { Field, Side } from '../domain/x01'
 import { uid } from '../domain/util'
 import { scored } from '../domain/pointdiff'
+import { startFor } from '../domain/gauntlet'
 
 export const liveMatch = (ms: MatchDoc[]) => ms.find(m => m.status === 'live')
 const need = (id: string, ms: MatchDoc[]) => { const m = ms.find(m => m.id === id); if (!m) throw new Error('Data changed. Reload before continuing.'); return m }
@@ -138,5 +139,12 @@ export const saveComp = (c: Competition) => commit(() => ({ comps: [settle(struc
 export const deleteComp = (id: string) => commit(s => ({ removeComps: [id], removeMatches: s.matches.filter(m => m.compId === id).map(m => m.id) }))
 /** Takes a tournament out of the lists or brings it back. Its matches count either way. */
 export const archiveComp = (id: string, on: boolean) => commit(s => { const c = s.comps.find(c => c.id === id); if (!c) return null; const { archived: _a, ...rest } = c; return { comps: [on ? { ...rest, archived: true } : rest] } })
+/** Gauntlet: lets the tested set continue from the estimate, or brings back its old start value. The matches stay and are rated again. */
+export const adoptElo = (id: string, elo: number | null) => commit(s => {
+  const c = s.comps.find(c => c.id === id), p = s.players.find(p => p.id === c?.config.tested)
+  if (!c || !p) return null
+  const { startBefore, ...config } = c.config, before = startBefore ?? p.startElo
+  return { players: [{ ...p, startElo: elo === null ? before : startFor(s.players, s.matches, p.id, elo) }], comps: [{ ...c, revision: c.revision + 1, config: elo === null ? config : { ...config, startBefore: before } }] }
+})
 export const ratedByDefault = (r: Rules) => isStandard(r)
 export { stageOf }

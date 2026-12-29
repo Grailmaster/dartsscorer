@@ -48,6 +48,8 @@ export interface CompConfig {
   rules: Rules; rated: boolean
   schedule?: 'single' | 'double' | 'games'; games?: number
   divisions?: number; size?: number; playoffRules?: Rules
+  /** Gauntlet: the set under test, and its start Elo before the estimate was taken over. */
+  tested?: string; startBefore?: number
   /** Number of rounds in a Swiss tournament. */
   rounds?: number
   /** Main draw size for cups. */
@@ -56,7 +58,7 @@ export interface CompConfig {
   legsByRound?: Record<number, number>
 }
 export interface Competition {
-  id: string; name: string; mode: 'league' | 'roundrobin' | 'cup' | 'swiss'; status: 'active' | 'completed'
+  id: string; name: string; mode: 'league' | 'roundrobin' | 'cup' | 'swiss' | 'gauntlet'; status: 'active' | 'completed'
   seed: number; createdAt: number; revision: number; season?: number; parentId?: string
   config: CompConfig; entries: Entry[]; stages: Stage[]; waitlist: string[]
   /** League: the regular season is locked. */
